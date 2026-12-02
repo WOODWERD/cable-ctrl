@@ -1,6 +1,6 @@
 # Cable Ctrl
 
-**Design and print fold-over cable flag labels for the Liene PixCut S1, in your browser.**
+**Design and print fold-over cable flags and heat shrink wrap labels for the Liene PixCut S1, in your browser.**
 
 **Open it: <https://woodwerd.github.io/cable-ctrl/>** · [User guide](https://woodwerd.github.io/cable-ctrl/guide.html)
 
@@ -9,6 +9,7 @@ Made for the [Liene PixCut S1](https://www.liene-life.com/products/pixcut-s1-pho
 ## What it does
 
 - **Fits your cable.** Set the tab size to your thickest cable, and see the exact cut drawing.
+- **Flags or wraps.** Fold-over flags, or flat wrap labels with a colour bar that go under clear heat shrink. Wrap labels haven't been test printed yet.
 - **Tells you what can print.** Every design gets a verdict, and if it can't print, the app names the fix.
 - **Colours by type.** All your USB cables gold, all your Ethernet blue. Change a type and its labels follow.
 - **Numbered runs.** Make ETH-01 to ETH-24 in one step, with a tab for each end of the cable.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cable Ctrl</title>
-<meta name="description" content="Design and print fold-over cable flag labels for the Liene PixCut S1. Runs in your browser.">
+<meta name="description" content="Design and print fold-over cable flags and heat shrink wrap labels for the Liene PixCut S1. Runs in your browser.">
 <meta name="theme-color" content="#141311">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -21,8 +21,8 @@
 <header class="top">
   <div class="brand">
     <h1>Cable Ctrl</h1>
-    <span class="by">Cable flag labels for the <a href="https://www.liene-life.com/products/pixcut-s1-photo-sticker-printer-and-cutter">Liene PixCut S1</a></span>
-    <span class="by mono">· x0.0.7</span>
+    <span class="by">Cable flag and wrap labels for the <a href="https://www.liene-life.com/products/pixcut-s1-photo-sticker-printer-and-cutter">Liene PixCut S1</a></span>
+    <span class="by mono">· x0.0.8</span>
   </div>
   <div class="leds" aria-live="polite">
     <span class="led" id="ledDesign"><i></i>Design</span>
@@ -34,24 +34,33 @@
 </header>
 
 <section class="tier" aria-labelledby="a1">
-  <div class="tier-h"><span class="n">1</span><h2 id="a1">Label Tab Design</h2><span class="tier-d">Size it to your thickest cable</span><span class="tier-s ok" id="a1State"></span></div>
+  <div class="tier-h"><span class="n">1</span><h2 id="a1">Label Tab Design</h2><span class="tier-d"><span class="only-flag">Size it to your thickest cable</span><span class="only-wrap">Size it to the cable it wraps</span></span><span class="tier-s ok" id="a1State"></span></div>
   <div class="pad">
+    <div class="f" style="margin-bottom:13px"><span>Label style</span><div class="segc" role="group" aria-label="Label style"><button type="button" id="styleFlag" aria-pressed="true">Flag</button><button type="button" id="styleWrap" aria-pressed="false">Wrap</button></div></div>
     <div class="strips" id="a1Strips" aria-live="polite"></div>
     <div class="split">
       <div class="stack">
-        <div class="fields">
+        <div class="fields only-flag">
           <label class="f"><span>Tab height, mm</span><input class="in m" id="H" inputmode="decimal"></label>
           <label class="f"><span>Max cable ⌀, mm</span><input class="in m" id="d" inputmode="decimal"></label>
           <label class="f"><span>Slack, mm</span><input class="in m" id="s" inputmode="decimal"></label>
           <label class="f"><span>Cut border, mm</span><input class="in m" id="B" inputmode="decimal"></label>
           <label class="f"><span>Space between cuts</span><input class="in m" id="G" inputmode="decimal"></label>
         </div>
-        <div class="tools"><button class="key" type="button" id="resetTab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 4v4.500h4.500"/></svg>Reset to defaults</button><span class="small">Not sure? The defaults fit USB, Ethernet and HDMI.</span></div>
+        <div class="fields only-wrap">
+          <label class="f"><span>Label width, mm</span><input class="in m" id="ww" inputmode="decimal"></label>
+          <label class="f"><span>Cable ⌀, mm</span><input class="in m" id="wd" inputmode="decimal"></label>
+          <label class="f"><span>Overlap, mm</span><input class="in m" id="wo" inputmode="decimal"></label>
+          <label class="f"><span>Cut border, mm</span><input class="in m" id="wB" inputmode="decimal"></label>
+          <label class="f"><span>Space between cuts</span><input class="in m" id="wG" inputmode="decimal"></label>
+        </div>
+        <div class="tools"><button class="key" type="button" id="resetTab"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.600-5.900L4 8.500M4 4v4.500h4.500"/></svg>Reset to defaults</button><span class="small only-flag">Not sure? The defaults fit USB, Ethernet and HDMI.</span><span class="small only-wrap">Measure the cable, then set the width you want to read.</span></div>
         <dl class="read" id="readout"></dl>
       </div>
       <div class="stack" style="gap:8px">
-        <span class="micro">Unfolded, as cut</span>
+        <span class="micro only-flag">Unfolded, as cut</span><span class="micro only-wrap">Flat, as cut</span>
         <svg id="dim" role="img" style="display:block;width:100%;height:auto"></svg>
+        <span class="small only-wrap">Width runs along the cable. Height wraps around it, with the overlap at the top.</span>
       </div>
     </div>
   </div>
@@ -90,7 +99,7 @@
         <span class="micro" id="artName"></span>
         <canvas id="art" role="img" aria-label="Print artwork for the selected label; the dashed line is where it cuts"></canvas>
         <span class="small">Dashed line: where the Liene cuts. The type name is never printed.</span>
-        <span class="micro">Folded, end view</span>
+        <span class="micro only-flag">Folded, end view</span><span class="micro only-wrap">On the cable</span>
         <svg id="side" viewBox="0 0 60 20" style="display:block;width:100%;max-width:233px;height:auto" role="img" aria-label="End view: the tab wraps the cable and both faces lie together"></svg>
       </div>
     </div>
@@ -120,6 +129,14 @@
           <li>Border: <span class="mono" id="borderOut"></span></li>
           <li>AI remove background: off</li>
         </ul>
+        <div class="stack only-wrap" style="gap:8px">
+          <span class="micro">Heat shrink</span>
+          <div class="setv two">
+            <div><span class="small">Tube</span><b id="tubeOut"></b></div>
+            <div><span class="small">Cut to</span><b id="cutOut"></b></div>
+          </div>
+          <p class="small note" id="shrinkNote" style="margin:0"></p>
+        </div>
         <button class="key go" type="button" id="save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg><span id="saveText">Save sheets</span></button>
         <span class="small" id="saveNote" role="status"></span>
       </div>

@@ -2,6 +2,14 @@
 
 Newest first. Versions are public betas until A1.0.0.
 
+## x0.0.8 — 2026-12-02
+
+- Wrap labels. Choose Wrap in Label Tab Design for a flat label that wraps the cable under clear heat shrink. Set the label width and the cable size, and the height follows from the cable.
+- A colour bar at the start of each wrap shows its type. The text repeats around thicker cables, once, twice or three times, so it reads from any side.
+- Label Print says which clear 2:1 tube to use and how long to cut it.
+- Your labels stay the same in either style, and each style keeps its own sizes. The style travels with Export list and GitHub storage. Older lists open as flags.
+- Wrap labels haven't been test printed yet. Print one sheet to check.
+
 ## x0.0.7 — 2026-11-16
 
 - Optional GitHub storage. Connect your own private repo in Label Information, and your list, types and tab size sync between devices. It works like Box Ctrl, and can use Box Ctrl's or Tool Ctrl's repo if one is already connected here.

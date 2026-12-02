@@ -10,8 +10,14 @@ const X_ICON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="
 const PLUS_ICON = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 const POINTER = '<svg class="ic solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l10 7-10 7Z"/></svg>';
 
-const S = { inputs: { ...c.DEFAULTS }, types: c.startTypes(), labels: c.exampleLabels(), sel: 0, examples: true, panel: null, plan: null, fileNote: '', stored: true, saving: false };
-const bad = {}; // input key → message
+const S = { style: 'flag', inputs: { ...c.DEFAULTS }, wrap: { ...c.WRAP_DEFAULTS }, types: c.startTypes(), labels: c.exampleLabels(), sel: 0, examples: true, panel: null, plan: null, fileNote: '', stored: true, saving: false };
+const bad = {}; // input id → message
+// Each field: which size it sets, and its range (CC-R02, CC-R122). Wrap ids start with w.
+const FIELDS = {
+  ...Object.fromEntries(Object.keys(c.RANGES).map((k) => [k, { obj: 'inputs', key: k, ranges: c.RANGES, style: 'flag' }])),
+  ...Object.fromEntries(Object.keys(c.WRAP_RANGES).map((k) => [`w${k}`, { obj: 'wrap', key: k, ranges: c.WRAP_RANGES, style: 'wrap' }])),
+};
+const isWrap = () => S.style === 'wrap';
 let lastField = null;
 
 // ---------- storage (CC-R50) ----------
@@ -70,15 +76,42 @@ function drawLabel(ctx, g, lab, ox, oy, k, outline) {
   }
 }
 
+// ---------- wrap artwork (CC-R124 to CC-R131) ----------
+function roundRect(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+// ox, oy: the label's top left
+function drawWrap(ctx, g, lab, ox, oy, k, outline) {
+  const B = g.B, X = (x) => ox + x * k, Y = (y) => oy + y * k;
+  ctx.save(); ctx.beginPath(); roundRect(ctx, X(B), Y(B), (g.W - 2 * B) * k, (g.H - 2 * B) * k, Math.max(0.2, 1 - B) * k);
+  ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = typeOf(lab.typeId).color; ctx.fillRect(X(B), Y(B), g.bar * k, (g.H - 2 * B) * k);
+  const t = c.wrapText(lab.l1, lab.l2, g, measure), cx = X((g.tx0 + g.tx1) / 2);
+  ctx.fillStyle = '#1f2124'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  t.copies.forEach((cp) => {
+    if (t.l1) { ctx.font = `700 ${t.s1 * k}px Inter`; ctx.fillText(t.l1, cx, Y(cp.y1)); }
+    if (t.l2) { ctx.font = `600 ${t.s2 * k}px Inter`; ctx.fillText(t.l2, cx, Y(t.l1 ? cp.y2 : cp.y1)); }
+  });
+  ctx.restore();
+  if (outline) {
+    ctx.save(); ctx.beginPath(); roundRect(ctx, X(0), Y(0), g.W * k, g.H * k, k); ctx.setLineDash([0.8 * k, 0.6 * k]);
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--soft'); ctx.lineWidth = Math.max(1, 0.15 * k); ctx.stroke(); ctx.restore();
+  }
+}
+
 function drawSheet(canvas, tabs, g, cap, k) {
-  const { B, G } = S.inputs, ctx = canvas.getContext('2d');
+  const wrap = !!g.bar, { G } = wrap ? S.wrap : S.inputs, ctx = canvas.getContext('2d');
   canvas.width = Math.round(c.SHEET.W * k); canvas.height = Math.round(c.SHEET.H * k);
   const bw = cap.cols * cap.w + (cap.cols - 1) * G, bh = cap.rows * cap.h + (cap.rows - 1) * G, x0 = (c.SHEET.W - bw) / 2, y0 = (c.SHEET.H - bh) / 2;
   tabs.forEach((lab, i) => {
     const r = Math.floor(i / cap.cols), q = i % cap.cols;
     ctx.save(); ctx.translate((x0 + q * (cap.w + G) + cap.w / 2) * k, (y0 + r * (cap.h + G) + cap.h / 2) * k);
     if (cap.rot) ctx.rotate(-Math.PI / 2);
-    drawLabel(ctx, g, lab, -g.L / 2 * k, 0, k, false); ctx.restore();
+    if (wrap) drawWrap(ctx, g, lab, -g.W / 2 * k, -g.H / 2 * k, k, false); else drawLabel(ctx, g, lab, -g.L / 2 * k, 0, k, false);
+    ctx.restore();
   });
 }
 
@@ -99,14 +132,63 @@ function renderDim(g) {
     ${label(mid, bot + fs * 1.3, f(g.W))}${label((b + L) / 2, bot + fs * 1.3, f(g.P))}${label(rx + fs * .6, fs * .36, f(g.H), 'var(--ink)', 'JetBrains Mono', 'start')}`;
 }
 
+const nW = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+// CC-U37: flat label, end view and side view
+function renderWrapDim(g) {
+  const f = (n) => n.toFixed(2), s = (n) => n.toFixed(1), fs = Math.max(1.4, Math.max(g.W, g.H) / 18), sm = fs * 0.86, W = g.W, H = g.H;
+  const n2 = c.wrapCopies(g, true), bh = g.th / n2, mid = (g.tx0 + g.tx1) / 2, svg = $('dim');
+  svg.setAttribute('viewBox', `${-fs * 1.4} ${-fs * 3.2} ${W + fs * 7.2} ${H + fs * 5}`);
+  svg.setAttribute('aria-label', `Wrap label, ${s(W)} by ${s(H)} mm, for a ${s(g.d)} mm cable, colour bar ${s(g.bar)} mm, overlap ${g.o} mm at the top`);
+  const text = (x, y, t, fill, font, size, anchor = 'middle') => `<text x="${f(x)}" y="${f(y)}" text-anchor="${anchor}" font-size="${f(size)}" fill="${fill}" font-family="${font}">${t}</text>`;
+  const bands = Array.from({ length: n2 - 1 }, (_, q) => `M${f(g.tx0)} ${f(g.ty0 + (q + 1) * bh)}H${f(g.tx1)}`).join('');
+  const lbls = Array.from({ length: n2 }, (_, q) => text(mid, g.ty0 + (q + 0.5) * bh + sm * 0.36, `Copy ${q + 1}`, 'var(--soft)', 'Inter', sm)).join('');
+  const t = fs * 0.4, top = -fs * 1.6, rx = W + fs;
+  svg.innerHTML = `<rect x="0" y="0" width="${f(W)}" height="${f(H)}" rx="1" fill="none" stroke="var(--ink)" stroke-width=".18"/>
+    <rect x="0" y="0" width="${f(W)}" height="${f(g.o)}" fill="var(--line)"/>
+    <rect x="${f(g.B)}" y="${f(g.B)}" width="${f(g.bar)}" height="${f(H - 2 * g.B)}" fill="var(--strong)"/>
+    <path d="${bands}" fill="none" stroke="var(--soft)" stroke-width=".12" stroke-dasharray=".7 .5"/>
+    <path d="M0 ${f(top)}H${f(W)}M0 ${f(top - t)}V${f(top + t)}M${f(W)} ${f(top - t)}V${f(top + t)}M${f(rx)} 0V${f(H)}M${f(rx - t)} 0H${f(rx + t)}M${f(rx - t)} ${f(H)}H${f(rx + t)}" fill="none" stroke="var(--soft)" stroke-width=".12"/>
+    ${g.o >= sm * 1.1 ? text(mid, g.o / 2 + sm * 0.36, 'Overlap · no text', 'var(--soft)', 'Inter', sm) : ''}${lbls}
+    ${text(W / 2, top - fs * 0.5, s(W), 'var(--ink)', 'JetBrains Mono', fs)}${text(rx + fs * 0.5, H / 2 + fs * 0.36, s(H), 'var(--ink)', 'JetBrains Mono', fs, 'start')}
+    ${g.bar >= sm * 2.4 ? text(g.B + g.bar / 2, H / 2 + sm * 0.36, 'Bar', 'var(--soft)', 'Inter', sm) : ''}`;
+}
+function renderWrapSide(g, lab, color) {
+  const f = (n) => n.toFixed(2), t = c.wrapText(lab.l1, lab.l2, g, measure), n = t.n || c.wrapCopies(g, !!(t.l1 && t.l2)), cut = c.heatShrink(S.wrap).cut;
+  const ticks = Array.from({ length: n }, (_, q) => { const a = (-90 + 360 * (q + 0.5) / n) * Math.PI / 180; return `M${f(11 + 8.4 * Math.cos(a))} ${f(11 + 8.4 * Math.sin(a))}L${f(11 + 9.8 * Math.cos(a))} ${f(11 + 9.8 * Math.sin(a))}`; }).join('');
+  const sk = 36 / (g.W + 6), sl = (g.W + 6) * sk, sx = 26 + (36 - sl) / 2;
+  const side = $('side');
+  side.setAttribute('viewBox', '0 0 64 22');
+  side.setAttribute('aria-label', `End view: the label rings the cable with the seam at the top and a copy of the text every ${Math.round(360 / n)} degrees. Side view: clear heat shrink 3 mm past each end.`);
+  side.innerHTML = `<circle cx="11" cy="11" r="7" fill="var(--strong)"/><circle cx="11" cy="11" r="7.8" fill="none" stroke="${color}" stroke-width="1"/>
+    <path d="M11 2.2V4.2" stroke="var(--ink)" stroke-width=".3"/><path d="${ticks}" stroke="var(--ink)" stroke-width=".5"/>
+    <text x="11" y="1.4" text-anchor="middle" font-size="1.4" fill="var(--soft)" font-family="Inter">Seam</text>
+    <rect x="${f(sx)}" y="7.2" width="${f(sl)}" height="7.6" rx="1.2" fill="none" stroke="var(--soft)" stroke-width=".25" stroke-dasharray=".9 .6"/>
+    <rect x="24" y="8.5" width="40" height="5" fill="var(--strong)"/>
+    <rect x="${f(sx + 3 * sk)}" y="8" width="${f(g.W * sk)}" height="6" fill="#FFFFFF" stroke="var(--ink)" stroke-width=".2"/>
+    <rect x="${f(sx + 3 * sk)}" y="8" width="${f(g.bar * sk)}" height="6" fill="${color}"/>
+    <text x="${f(sx + sl / 2)}" y="18.6" text-anchor="middle" font-size="1.5" fill="var(--soft)" font-family="Inter">Heat shrink ${String(+cut.toFixed(1))} mm long</text>`;
+}
+
 function renderSide(color) {
-  $('side').innerHTML = `<circle cx="9" cy="10" r="4.7" fill="var(--strong)"/>
+  const side = $('side'); side.setAttribute('viewBox', '0 0 60 20'); side.setAttribute('aria-label', 'End view: the tab wraps the cable and both faces lie together');
+  side.innerHTML = `<circle cx="9" cy="10" r="4.7" fill="var(--strong)"/>
     <path d="M16 9.6 L9 5.200 A5 5 0 1 0 9 14.800 L16 10.400 M16 9.6 H54 M16 10.400 H54" fill="none" stroke="var(--ink)" stroke-width=".5" stroke-linejoin="round"/>
     <path d="M52 10 H54" stroke="${color}" stroke-width="1.400"/>`;
 }
 
 function renderArt(g) {
-  const lab = S.labels[S.sel], dpr = window.devicePixelRatio || 1, canvas = $('art'), k = Math.max(6, 560 / g.L) * dpr, m = 3 * dpr;
+  const lab = S.labels[S.sel], dpr = window.devicePixelRatio || 1, canvas = $('art'), m = 3 * dpr;
+  if (g.bar) {
+    const k = Math.max(6, 377 / g.W) * dpr;
+    canvas.width = Math.round(g.W * k + 2 * m); canvas.height = Math.round(g.H * k + 2 * m);
+    drawWrap(canvas.getContext('2d'), g, lab, m, m, k, true);
+    const t = c.wrapText(lab.l1, lab.l2, g, measure);
+    canvas.setAttribute('aria-label', `Print artwork for the selected label: colour bar, then the text ${t.n ? nW(t.n) : 'left blank to write on'}; the dashed line is where it cuts`);
+    $('artName').textContent = `${t.l1 || t.l2 || 'Blank wrap'}, as printed`;
+    return renderWrapSide(g, lab, typeOf(lab.typeId).color);
+  }
+  canvas.setAttribute('aria-label', 'Print artwork for the selected label; the dashed line is where it cuts');
+  const k = Math.max(6, 560 / g.L) * dpr;
   canvas.width = Math.round(g.L * k + 2 * m); canvas.height = Math.round(g.H * k + 2 * m);
   drawLabel(canvas.getContext('2d'), g, lab, m, m + g.H / 2 * k, k, true);
   const t = c.textLayout(lab.l1, lab.l2, g, S.inputs.B, measure);
@@ -243,7 +325,8 @@ function shown(cf, v, types) {
   if (v == null || v === '') return el('b', '', '(empty)');
   if (cf.field === 'typeId') { const t = types.find((x) => x.id === v); const b = el('b', 'swn'); const sw = el('span', 'sw'); sw.style.background = t?.color || '#888'; b.append(sw, t?.name || v); return b; }
   if (cf.field === 'color') { const b = el('b', 'swn'); const sw = el('span', 'sw'); sw.style.background = v; b.append(sw, el('span', 'mono', v)); return b; }
-  if (cf.kind === 'inputs') return el('b', 'mono', `${v} mm`);
+  if (cf.kind === 'inputs' || cf.kind === 'wrap') return el('b', 'mono', `${v} mm`);
+  if (cf.kind === 'style') return el('b', '', v === 'wrap' ? 'Wrap' : 'Flag');
   return el('b', cf.field === 'qty' ? 'mono' : '', String(v));
 }
 function conflictPanel(p) {
@@ -328,13 +411,14 @@ function refreshList(check) {
   S.labels.forEach((lab, i) => {
     const d = divs[i], mk = m.marks[i], notes = rows[i].querySelector('.strips');
     d.hidden = !mk.before; d.textContent = ''; if (mk.before) d.append(el('b', '', mk.before));
-    const t = c.textLayout(lab.l1, lab.l2, g, Math.min(S.inputs.B, g.N / 2 - 0.5), measure);
+    const t = check.wrap ? c.wrapText(lab.l1, lab.l2, g, measure) : c.textLayout(lab.l1, lab.l2, g, Math.min(S.inputs.B, g.N / 2 - 0.5), measure);
     notes.textContent = '';
-    if (t.small) { flagged++; notes.append(strip('warn', 'Text too small', `${t.small} is small. Shorten it or raise the tab height.`)); }
+    if (t.small) { flagged++; notes.append(strip('warn', 'Text too small', check.wrap ? `${t.small} is small. Shorten it, or raise Label width or Cable ⌀.` : `${t.small} is small. Shorten it or raise the tab height.`)); }
     if (mk.split) notes.append(el('span', 'small', mk.split));
   });
-  $('fill').textContent = !check.ok ? `${m.total || c.tabList(S.labels).length} tabs waiting on the tab size`
-    : m.total ? `${m.total} tabs on ${m.sheets} sheet${m.sheets === 1 ? '' : 's'} · ${m.open ? `${m.open} open spot${m.open === 1 ? '' : 's'} on sheet ${m.sheets}` : 'last sheet is full'}` : 'No tabs yet';
+  const noun = check.wrap ? 'labels' : 'tabs';
+  $('fill').textContent = !check.ok ? `${m.total || c.tabList(S.labels).length} ${noun} waiting on the ${check.wrap ? 'label' : 'tab'} size`
+    : m.total ? `${m.total} ${noun} on ${m.sheets} sheet${m.sheets === 1 ? '' : 's'} · ${m.open ? `${m.open} open spot${m.open === 1 ? '' : 's'} on sheet ${m.sheets}` : 'last sheet is full'}` : `No ${noun} yet`;
   return { total: c.tabList(S.labels).length, sheets: m.sheets, flagged };
 }
 
@@ -453,7 +537,7 @@ function listPanel(p) {
   p.setAttribute('role', 'alertdialog'); p.setAttribute('aria-label', 'Replace your list');
   const tools = el('div', 'tools');
   tools.append(button('key go', 'Replace list', () => {
-    Object.assign(S, { inputs: r.inputs, types: r.types, labels: r.labels.length ? r.labels : [blank()], sel: 0, examples: false, panel: null, plan: null });
+    Object.assign(S, { style: r.style, inputs: r.inputs, wrap: r.wrap, types: r.types, labels: r.labels.length ? r.labels : [blank()], sel: 0, examples: false, panel: null, plan: null });
     syncInputs(); renderPanel(); buildList(); changed();
   }), button('key', 'Cancel', closePanel));
   p.append(el('h3', '', `Replace your list with ${n} label${n === 1 ? '' : 's'}?`), el('p', 'small', `From ${r.file}. Your current labels will be gone unless you export them first.`), tools);
@@ -536,7 +620,7 @@ async function saveSheets(which) {
     for (const i of list) {
       note.textContent = `Saving sheet ${i + 1} of ${n}…`;
       await new Promise((r) => setTimeout(r));
-      files.push({ name: c.sheetName(i, n), blob: await sheetBlob(groups[i], check) });
+      files.push({ name: c.sheetName(i, n, undefined, S.style), blob: await sheetBlob(groups[i], check) });
     }
     const phone = matchMedia('(pointer:coarse)').matches;
     if (phone && navigator.canShare && files.length) {
@@ -550,14 +634,14 @@ async function saveSheets(which) {
     if (files.length === 1) download(files[0].blob, files[0].name);
     else {
       const parts = await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) })));
-      download(c.makeZip(parts), c.zipName());
+      download(c.makeZip(parts), c.zipName(undefined, S.style));
     }
     note.textContent = `Saved ${files.length} sheet${files.length === 1 ? '' : 's'}.`;
   } finally { S.saving = false; refresh(true); }
 }
 
 // ---------- refresh ----------
-const checkNow = () => c.checkDesign(S.inputs);
+const checkNow = () => (isWrap() ? c.checkWrap(S.wrap) : c.checkDesign(S.inputs));
 let sheetTimer = 0;
 
 function renderSheets(check) {
@@ -565,9 +649,10 @@ function renderSheets(check) {
   box.textContent = '';
   groups.slice(0, 24).forEach((tabs, i) => {
     const fig = el('figure', 'sheet'), canvas = el('canvas');
-    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Sheet ${i + 1} of ${groups.length}, ${tabs.length} tabs`);
+    const noun = check.wrap ? 'labels' : 'tabs';
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Sheet ${i + 1} of ${groups.length}, ${tabs.length} ${noun}`);
     drawSheet(canvas, tabs, check.g, check.cap, 340 / 90);
-    fig.append(canvas, el('figcaption', 'small mono', `Sheet ${i + 1} of ${groups.length} · ${tabs.length} tabs`));
+    fig.append(canvas, el('figcaption', 'small mono', `Sheet ${i + 1} of ${groups.length} · ${tabs.length} ${noun}`));
     if (groups.length > 1) fig.append(button('key', `Save sheet ${i + 1}`, () => saveSheets([i])));
     box.append(fig);
   });
@@ -578,15 +663,22 @@ function refresh(keepNote) {
   const check = checkNow(), g = check.g, a1 = $('a1Strips'), a2 = $('a2Strips');
   // Area 1: inputs, then what can print (CC-R80 to CC-R83)
   a1.textContent = '';
-  const inputBad = Object.keys(bad).filter((k) => bad[k]);
-  inputBad.forEach((k) => a1.append(strip('bad', c.RANGES[k].name, bad[k])));
+  const wrap = isWrap();
+  document.body.dataset.style = S.style;
+  $('styleFlag').setAttribute('aria-pressed', String(!wrap)); $('styleWrap').setAttribute('aria-pressed', String(wrap));
+  const inputBad = Object.keys(bad).filter((k) => bad[k] && FIELDS[k].style === S.style);
+  inputBad.forEach((k) => a1.append(strip('bad', FIELDS[k].ranges[FIELDS[k].key].name, bad[k])));
   check.cant.forEach((m) => a1.append(strip('bad', "Can't print", m)));
   if (check.ok) check.notes.forEach((m) => a1.append(strip('warn', 'Note', m)));
-  if (S.undoTab) a1.append(strip('ok', 'Done', 'Tab size is back to the defaults.', { label: 'Undo', run: undoReset }));
-  $('resetTab').disabled = c.isDefault(S.inputs) && !inputBad.length;
+  if (S.undoTab) a1.append(strip('ok', 'Done', `${S.undoTab.style === 'wrap' ? 'Wrap' : 'Tab'} size is back to the defaults.`, { label: 'Undo', run: undoReset }));
+  $('resetTab').disabled = (wrap ? c.isWrapDefault(S.wrap) : c.isDefault(S.inputs)) && !inputBad.length;
   state('a1State', inputBad.length ? `${inputBad.length} field${inputBad.length === 1 ? '' : 's'} to fix` : check.verdict, inputBad.length || !check.ok ? 'bad' : check.notes.length ? 'warn' : 'ok');
-  $('readout').innerHTML = [['Wrap length', `π·${S.inputs.d.toFixed(1)} + ${S.inputs.s} = ${g.W.toFixed(1)}`], ['Overall', g.L.toFixed(1)], ['Face', `${g.P.toFixed(1)} × ${g.H.toFixed(1)}`], ['Neck height', g.N.toFixed(1)]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
-  renderDim(g); renderArt(g);
+  const rows = wrap
+    ? [['Wrap height', `π·${g.d.toFixed(1)} + ${g.o} = ${g.H.toFixed(1)}`], ['Label', `${g.W.toFixed(1)} × ${g.H.toFixed(1)}`], ['Colour bar', g.bar.toFixed(1)], ['Two lines', `lettered ${nW(c.wrapCopies(g, true))}`], ['One line', `lettered ${nW(c.wrapCopies(g, false))}`]]
+    : [['Wrap length', `π·${S.inputs.d.toFixed(1)} + ${S.inputs.s} = ${g.W.toFixed(1)}`], ['Overall', g.L.toFixed(1)], ['Face', `${g.P.toFixed(1)} × ${g.H.toFixed(1)}`], ['Neck height', g.N.toFixed(1)]];
+  $('readout').innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+  if (wrap) renderWrapDim(g); else renderDim(g);
+  renderArt(g);
   // Area 2
   const list = refreshList(check);
   a2.textContent = '';
@@ -609,7 +701,8 @@ function refresh(keepNote) {
   state('a2State', sy ? `${a2Base} · ${sy[0]}` : a2Base, a2Tone);
   // Area 3
   const none = !list.total;
-  $('borderOut').textContent = S.inputs.B.toFixed(1);
+  $('borderOut').textContent = (wrap ? S.wrap.B : S.inputs.B).toFixed(1);
+  if (wrap) { const hs = c.heatShrink(S.wrap); $('tubeOut').textContent = hs.text; $('cutOut').textContent = `${String(+hs.cut.toFixed(1))} mm`; $('shrinkNote').textContent = hs.advice; }
   const sn = $('sheetNote'); sn.hidden = check.ok && !none;
   sn.textContent = !check.ok ? "This design can't print yet. See Label Tab Design." : 'Set a quantity on at least one label to make a sheet.';
   const count = check.ok ? list.sheets : 0;
@@ -627,23 +720,30 @@ function refresh(keepNote) {
 function exportList() { c.withKeys(S.labels); download(new Blob([JSON.stringify(c.writeList(S), null, 2)], { type: 'application/json' }), c.listName()); }
 
 // CC-R87: labels and types are never touched here
+// CC-R138: only the current style's sizes go back
 function resetTab() {
-  const prev = { ...S.inputs };
-  S.inputs = { ...c.DEFAULTS }; syncInputs(); S.fileNote = ''; save();
-  S.undoTab = prev; refresh(); $('H').focus();
+  const style = S.style, obj = style === 'wrap' ? 'wrap' : 'inputs', prev = { ...S[obj] };
+  S[obj] = { ...(style === 'wrap' ? c.WRAP_DEFAULTS : c.DEFAULTS) }; syncInputs(); S.fileNote = ''; save();
+  S.undoTab = { style, prev }; refresh(); $(style === 'wrap' ? 'ww' : 'H').focus();
 }
-function undoReset() { S.inputs = S.undoTab; S.undoTab = null; syncInputs(); save(); refresh(); $('H').focus(); }
+function undoReset() {
+  const u = S.undoTab; S[u.style === 'wrap' ? 'wrap' : 'inputs'] = u.prev; S.undoTab = null; syncInputs(); save(); refresh(); $(u.style === 'wrap' ? 'ww' : 'H').focus();
+}
+// CC-R120: switching style never changes a label
+function setStyle(style) { if (S.style === style) return; S.style = style; syncInputs(); changed(); }
 
-function syncInputs() { Object.keys(c.RANGES).forEach((k) => { $(k).value = S.inputs[k]; $(k).classList.remove('bad'); bad[k] = ''; }); }
+function syncInputs() { Object.entries(FIELDS).forEach(([id, fd]) => { $(id).value = S[fd.obj][fd.key]; $(id).classList.remove('bad'); bad[id] = ''; }); }
 
 // ---------- wiring ----------
-Object.keys(c.RANGES).forEach((k) => {
-  const f = $(k);
+Object.entries(FIELDS).forEach(([id, fd]) => {
+  const f = $(id);
   f.oninput = () => {
-    const e = c.rangeError(k, f.value); bad[k] = e; f.classList.toggle('bad', !!e);
-    if (!e) { S.inputs[k] = parseFloat(f.value); changed(); } else refresh();
+    const e = c.rangeError(fd.key, f.value, fd.ranges); bad[id] = e; f.classList.toggle('bad', !!e);
+    if (!e) { S[fd.obj][fd.key] = parseFloat(f.value); changed(); } else refresh();
   };
 });
+$('styleFlag').onclick = () => setStyle('flag');
+$('styleWrap').onclick = () => setStyle('wrap');
 $('add').onclick = () => {
   if (S.labels.length >= c.MAX_LABELS) return fileError(`The list holds up to ${c.MAX_LABELS} labels.`);
   S.labels.push(blank(S.labels[S.sel]?.typeId ?? 'other')); S.sel = S.labels.length - 1; buildList(); changed();

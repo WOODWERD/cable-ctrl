@@ -1,7 +1,7 @@
 {
   "name": "Cable Ctrl",
   "short_name": "Cable Ctrl",
-  "description": "Design and print cable flag labels for the Liene PixCut S1.",
+  "description": "Design and print cable flag and wrap labels for the Liene PixCut S1.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#141311",

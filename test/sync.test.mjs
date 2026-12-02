@@ -126,6 +126,35 @@ test('CC-A79: the tab size merges field by field', () => {
   assert.equal(m2.conflicts[0].label, 'Tab size · Tab height');
 });
 
+test('CC-A94: one device switches to Wrap, the other changes Label width; both end up with both', () => {
+  const base = device(), l = clone(base), r = clone(base);
+  l.style = 'wrap'; r.wrap.w = 30;
+  const m = c.mergeLists(base, l, r);
+  assert.equal(m.conflicts.length, 0);
+  assert.equal(m.list.style, 'wrap'); assert.equal(m.list.wrap.w, 30);
+  assert.equal(c.listCommitMessage(base, m.list), 'Cable Ctrl: style set to Wrap, wrap size changed');
+  r.style = 'flag'; l.wrap.w = 40;
+  const m2 = c.mergeLists(base, l, r);
+  assert.equal(m2.conflicts.length, 1); assert.equal(m2.conflicts[0].label, 'Wrap size · Label width');
+  c.resolveListConflict(m2.list, m2.conflicts[0], 'remote'); assert.equal(m2.list.wrap.w, 30);
+});
+
+test('CC-R139: a style changed on both sides asks which to keep', () => {
+  const base = device(), l = clone(base), r = clone(base);
+  base.style = 'wrap'; l.style = 'flag'; r.style = 'flag';
+  assert.equal(c.mergeLists(base, l, r).list.style, 'flag');
+  const b2 = device(); b2.style = 'flag';
+  const l2 = clone(b2), r2 = clone(b2); l2.style = 'wrap'; r2.wrap.d = 9;
+  const m = c.mergeLists(b2, l2, r2);
+  assert.deepEqual([m.list.style, m.list.wrap.d, m.conflicts.length], ['wrap', 9, 0]);
+});
+
+test('a GitHub list from x0.0.7, with no style, syncs as Flag', () => {
+  const old = device(); delete old.style; delete old.wrap;
+  const doc = c.readDoc(old);
+  assert.equal(doc.style, 'flag'); assert.deepEqual(doc.wrap, c.WRAP_DEFAULTS);
+});
+
 test('a type removed on one side moves its labels to Other, and Other always stays', () => {
   const base = device(), l = clone(base), r = clone(base);
   r.types = r.types.filter((t) => t.id !== l.labels[0].typeId && t.id !== 'other');

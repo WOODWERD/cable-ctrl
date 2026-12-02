@@ -52,7 +52,7 @@ test('CC-A09 typed symbols', () => {
 
 test('CC-A10 a list survives export and import', () => {
   const s = { inputs: inputs({ H: 12 }), types: c.startTypes(), labels: c.exampleLabels() };
-  assert.deepEqual(c.readList(JSON.parse(JSON.stringify(c.writeList(s)))), { inputs: s.inputs, types: s.types, labels: s.labels });
+  assert.deepEqual(c.readList(JSON.parse(JSON.stringify(c.writeList(s)))), { style: 'flag', inputs: s.inputs, wrap: c.WRAP_DEFAULTS, types: s.types, labels: s.labels });
 });
 
 test('CC-A11 prototype list imports with one type per colour', () => {
@@ -253,4 +253,128 @@ test('CC-R41 zip is a readable archive', async () => {
   const blob = c.makeZip([{ name: 'a.png', data: new Uint8Array([1, 2, 3]) }]);
   const u8 = new Uint8Array(await blob.arrayBuffer());
   assert.equal(new DataView(u8.buffer).getUint32(0, true), 0x04034b50);
+});
+
+// ---------- wrap labels (CC-R120 to CC-R139) ----------
+const wrapIn = (o = {}) => ({ ...c.WRAP_DEFAULTS, ...o });
+
+test('CC-A82 switching style keeps every label, type, quantity and the flag sizes', () => {
+  const s = { style: 'flag', inputs: inputs({ H: 12 }), wrap: wrapIn(), types: c.startTypes(), labels: c.exampleLabels() };
+  const before = JSON.stringify({ inputs: s.inputs, types: s.types, labels: s.labels });
+  const asWrap = c.readList(JSON.parse(JSON.stringify(c.writeList({ ...s, style: 'wrap' }))));
+  assert.equal(asWrap.style, 'wrap');
+  const back = c.readList(JSON.parse(JSON.stringify(c.writeList({ ...asWrap, style: 'flag' }))));
+  assert.equal(back.style, 'flag');
+  assert.equal(JSON.stringify({ inputs: back.inputs, types: back.types, labels: back.labels }), before);
+});
+
+test('CC-A83 wrap defaults: h 21.85, bar 5, 18 per sheet', () => {
+  const r = c.checkWrap(wrapIn());
+  near(r.g.H, 21.85, 0.005); assert.equal(r.g.bar, 5); assert.equal(r.per, 18);
+  near(r.g.tw, 14); near(r.g.th, 17.35, 0.005);
+  assert.equal(r.verdict, 'Prints · 1 note'); assert.deepEqual(r.notes, [c.UNTESTED]);
+});
+
+test('CC-A84 d 6, two lines: two copies in equal bands, none in the overlap', () => {
+  const g = c.wrapGeom(wrapIn()), t = c.wrapText('usb · dock', 'Dock → Laptop', g, emWidth);
+  assert.equal(t.n, 2); assert.equal(t.l1, 'USB · DOCK');
+  const b = g.th / 2;
+  t.copies.forEach((cp, k) => {
+    const top = g.o + k * b;
+    assert.ok(cp.y1 - t.s1 >= top - 1e-9 && cp.y2 <= top + b + 1e-9, `copy ${k + 1} stays in its band`);
+    assert.ok(cp.y1 - t.s1 >= g.o, 'no text in the overlap');
+  });
+  near(t.copies[1].y1 - t.copies[0].y1, b, 1e-9);
+});
+
+test('CC-A85 d 6, one line: three copies', () => {
+  assert.equal(c.wrapText('ETH-01', '', c.wrapGeom(wrapIn()), emWidth).n, 3);
+  assert.equal(c.wrapText('', 'Router → Desk', c.wrapGeom(wrapIn()), emWidth).n, 3);
+});
+
+test('CC-A86 d 2: one copy', () => {
+  const g = c.wrapGeom(wrapIn({ d: 2 }));
+  assert.equal(c.wrapText('ETH-01', '', g, emWidth).n, 1);
+  assert.equal(c.wrapText('USB', 'Dock → Laptop', g, emWidth).n, 1);
+});
+
+test('CC-E12 d 2, two lines: one copy in a 4.8 band, flagged small', () => {
+  const g = c.wrapGeom(wrapIn({ d: 2 })), t = c.wrapText('USB', 'Dock → Laptop', g, emWidth);
+  near(g.th, 4.78, 0.01); assert.equal(t.n, 1); assert.equal(t.small, 'Line 2');
+});
+
+test('CC-A87 d 6, w 25: clear 2:1 tube, 3/8 in (9.5 mm), cut to 31', () => {
+  const h = c.heatShrink(wrapIn());
+  assert.equal(h.tube.name, '3/8 in'); assert.equal(h.tube.open, 9.5); assert.equal(h.cut, 31);
+  assert.equal(h.text, '3/8 in · 9.5 mm');
+  assert.match(h.advice, /^Clear 2:1 tube\. Cut it 31 mm long/);
+});
+
+test('CC-A88 d 3 and d 12: 3/16 in and 3/4 in', () => {
+  assert.equal(c.heatShrink(wrapIn({ d: 3 })).tube.name, '3/16 in');
+  assert.equal(c.heatShrink(wrapIn({ d: 12 })).tube.name, '3/4 in');
+  assert.equal(c.heatShrink(wrapIn({ d: 12 })).tube.open, 19.1);
+});
+
+test('CC-R135 every d from 2 to 15 has a standard size, and none fitting gives the limits', () => {
+  for (let d = 2; d <= 15; d += 0.1) assert.ok(c.heatShrink(wrapIn({ d })).tube, `d ${d.toFixed(1)}`);
+  const none = c.heatShrink(wrapIn({ d: 6 }), c.TUBES.filter((t) => t.name !== '3/8 in' && t.name !== '1/2 in' && t.name !== '3/4 in' && t.name !== '1 in'));
+  assert.equal(none.tube, null);
+  assert.equal(none.advice, 'No standard size fits. Use a 2:1 tube at least 6.9 mm across before shrinking and no more than 6 after.');
+});
+
+test('CC-A89 w 12: Can\'t print, naming a width that passes', () => {
+  const r = c.checkWrap(wrapIn({ w: 12 }));
+  assert.equal(r.verdict, "Can't print"); assert.ok(!r.ok);
+  assert.equal(r.cant[0], 'A 12 mm label leaves 3 mm for text after the colour bar. Raise Label width to 15.');
+  assert.ok(c.checkWrap(wrapIn({ w: 15 })).ok);
+  const b3 = c.checkWrap(wrapIn({ w: 12, B: 3 })), fix = +b3.cant[0].match(/to ([\d.]+)\.$/)[1];
+  assert.ok(c.checkWrap(wrapIn({ w: fix, B: 3 })).ok && !c.checkWrap(wrapIn({ w: fix - 0.1, B: 3 })).ok);
+});
+
+test('CC-A90 d 2: prints with notes, including the cut-size note', () => {
+  const r = c.checkWrap(wrapIn({ d: 2 }));
+  assert.ok(r.ok); assert.equal(r.verdict, 'Prints · 2 notes');
+  assert.equal(r.notes[0], 'This label is 9.3 mm tall, which may be too small for the PixCut to cut cleanly. Raise Cable ⌀ to 2.3, or Overlap to 3.8.');
+  assert.ok(c.wrapGeom(wrapIn({ d: 2.3 })).H >= 10 && c.wrapGeom(wrapIn({ d: 2, o: 3.8 })).H >= 10);
+});
+
+test('CC-R137 the twist, seam and gap notes', () => {
+  assert.match(c.checkWrap(wrapIn({ w: 60, d: 2 })).notes.join(' '), /twist as it wraps\. Lower Label width to 27\.8\./);
+  assert.match(c.checkWrap(wrapIn({ o: 2, B: 1.5 })).notes.join(' '), /white gap at the seam\. Raise Overlap to 3, or lower Cut border to 1\./);
+  assert.match(c.checkWrap(wrapIn({ G: 2 })).notes.join(' '), /under the tested 4 mm/);
+});
+
+test('CC-A91 30 wraps: two sheets with wrap names', () => {
+  const per = c.checkWrap(wrapIn()).per, m = c.sheetMarks([{ qty: 30 }], per), day = new Date(2026, 11, 2, 9);
+  assert.equal(m.sheets, 2);
+  assert.equal(c.sheetName(0, 2, day, 'wrap'), 'cable-wraps-90x170-2026-12-02-sheet-1-of-2.png');
+  assert.equal(c.sheetName(1, 2, day, 'wrap'), 'cable-wraps-90x170-2026-12-02-sheet-2-of-2.png');
+  assert.equal(c.zipName(day, 'wrap'), 'cable-wraps-90x170-2026-12-02.zip');
+  assert.equal(c.sheetName(0, 2, day, 'flag'), 'cable-tabs-90x170-2026-12-02-sheet-1-of-2.png');
+  assert.deepEqual([Math.round(90 * 300 / 25.4), Math.round(170 * 300 / 25.4)], [1063, 2008]);
+});
+
+test('CC-A95 both lines empty: the colour bar only', () => {
+  const t = c.wrapText('', '', c.wrapGeom(wrapIn()), emWidth);
+  assert.equal(t.n, 0); assert.deepEqual(t.copies, []);
+});
+
+test('CC-E11 d 15, w 60 fits, and the readout says how many', () => {
+  const r = c.checkWrap(wrapIn({ d: 15, w: 60 }));
+  near(r.g.H, 50.1, 0.05); assert.ok(r.ok); assert.ok(r.per > 0);
+});
+
+test('CC-E14 and CC-R139: an x0.0.7 list reads as Flag with the wrap defaults', () => {
+  const old = { version: 1, inputs: inputs(), types: c.startTypes(), labels: c.exampleLabels() };
+  const r = c.readList(old);
+  assert.equal(r.style, 'flag'); assert.deepEqual(r.wrap, c.WRAP_DEFAULTS);
+  const bad = c.readList({ ...old, style: 'spiral', wrap: { w: 99, d: 'x', o: 2 } });
+  assert.equal(bad.style, 'flag'); assert.deepEqual(bad.wrap, { ...c.WRAP_DEFAULTS, o: 2 });
+});
+
+test('CC-R122 wrap ranges', () => {
+  assert.equal(c.rangeError('w', 61, c.WRAP_RANGES), "Label width can't be 61. Enter 12 to 60 mm.");
+  assert.equal(c.rangeError('d', 15, c.WRAP_RANGES), '');
+  assert.ok(c.isWrapDefault(wrapIn())); assert.ok(!c.isWrapDefault(wrapIn({ w: 30 })));
 });

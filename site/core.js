@@ -114,8 +114,8 @@ export function sheetMarks(labels, per) {
 const down = (n) => Math.floor(n * 10 + 1e-9) / 10;
 const up = (n) => Math.ceil(n * 10 - 1e-9) / 10;
 
-export function rangeError(key, raw) {
-  const r = RANGES[key], v = parseFloat(raw);
+export function rangeError(key, raw, ranges = RANGES) {
+  const r = ranges[key], v = parseFloat(raw);
   if (!isFinite(v) || v < r.min || v > r.max) return `${r.name} can't be ${String(raw).trim() || 'empty'}. Enter ${r.min} to ${r.max} mm.`;
   return '';
 }
@@ -140,6 +140,86 @@ export function checkDesign(inputs) {
   const per = cap.n;
   const verdict = cant.length ? "Can't print" : notes.length ? `Prints · ${notes.length} note${notes.length === 1 ? '' : 's'}` : `Prints · ${per} per sheet`;
   return { g, cap, per, cant, notes, verdict, ok: !cant.length };
+}
+
+// ---------- wrap labels (CC-R120 to CC-R139) ----------
+export const STYLES = ['flag', 'wrap'];
+export const WRAP_RANGES = {
+  w: { min: 12, max: 60, name: 'Label width' },
+  d: { min: 2, max: 15, name: 'Cable ⌀' },
+  o: { min: 1, max: 6, name: 'Overlap' },
+  B: { min: 0, max: 3, name: 'Cut border' },
+  G: { min: 1, max: 12, name: 'Space between cuts' },
+};
+export const WRAP_DEFAULTS = { w: 25, d: 6, o: 3, B: 1.5, G: 4 };
+export const LABEL_T = 0.2; // label thickness, provisional (Q24)
+export const SLOT = { two: 8, one: 5 }; // copy slot, provisional (Q23)
+export const UNTESTED = "Wrap labels haven't been test printed yet. Print one sheet to check.";
+const fmt = (n) => String(+n.toFixed(1));
+
+// Width runs along the cable, height around it. The overlap is the top o; text sits below it (CC-R123 to CC-R127)
+export function wrapGeom({ w, d, o, B }) {
+  const H = Math.PI * d + o, bar = Math.max(3, 0.2 * w), tx0 = B + bar + 1.5, tx1 = w - B - 1.5;
+  return { W: w, H, L: w, d, o, B, bar, tx0, tx1, tw: tx1 - tx0, ty0: o, ty1: H - B, th: Math.PI * d - B };
+}
+
+// How many times the text goes round the cable (CC-R128)
+export const wrapCopies = (g, two) => Math.max(1, Math.min(3, Math.floor(g.th / (two ? SLOT.two : SLOT.one) + 1e-9)));
+
+// One copy per equal band, each centered in its band, all reading the same way (CC-R128 to CC-R131)
+export function wrapText(l1Raw, l2Raw, g, measure) {
+  const l1 = String(l1Raw || '').trim().toUpperCase(), l2 = String(l2Raw || '').trim(), two = !!(l1 && l2);
+  const out = { l1, l2, n: 0, s1: 0, s2: 0, copies: [], small: '' };
+  if (!l1 && !l2) return out; // a write-on wrap: the bar only
+  const n = wrapCopies(g, two), b = g.th / n, wide = Math.max(0.1, g.tw);
+  const fit = (t, wt, max) => Math.min(max, wide / (measure(t, wt) || 1));
+  if (two) { out.s1 = fit(l1, 700, 0.3 * b); out.s2 = fit(l2, 600, 0.19 * b); }
+  else if (l1) out.s1 = fit(l1, 700, 0.42 * b);
+  else out.s2 = fit(l2, 600, 0.42 * b);
+  for (let k = 0; k < n; k++) {
+    const y0 = g.ty0 + k * b;
+    out.copies.push(two ? { y1: y0 + 0.45 * b, y2: y0 + 0.76 * b } : { y1: y0 + b / 2 + (out.s1 || out.s2) * 0.36, y2: y0 + b / 2 + (out.s1 || out.s2) * 0.36 });
+  }
+  out.n = n;
+  if (l1 && out.s1 < FLOOR_MM) out.small = 'Line 1';
+  else if (l2 && out.s2 < FLOOR_MM) out.small = 'Line 2';
+  return out;
+}
+
+// Clear 2:1 heat shrink, supplied → shrunk inside diameter in mm (CC-R133 to CC-R135)
+export const TUBES = [['1/16 in', 1.6, 0.8], ['3/32 in', 2.4, 1.2], ['1/8 in', 3.2, 1.6], ['3/16 in', 4.8, 2.4], ['1/4 in', 6.4, 3.2],
+  ['3/8 in', 9.5, 4.8], ['1/2 in', 12.7, 6.4], ['3/4 in', 19.1, 9.5], ['1 in', 25.4, 12.7]].map(([name, open, shrunk]) => ({ name, open, shrunk }));
+export function heatShrink({ w, d }, tubes = TUBES, t = LABEL_T) {
+  const need = d + 2 * t + 0.5, tube = tubes.find((x) => x.open >= need - 1e-9 && x.shrunk <= d + 1e-9) || null;
+  return { tube, cut: w + 6, need, text: tube ? `${tube.name} · ${tube.open} mm` : 'None fits',
+    advice: tube ? `Clear 2:1 tube. Cut it ${fmt(w + 6)} mm long so it seals 3 mm past each end of the label.`
+      : `No standard size fits. Use a 2:1 tube at least ${up(need)} mm across before shrinking and no more than ${fmt(d)} after.` };
+}
+
+export const isWrapDefault = (inputs) => Object.keys(WRAP_DEFAULTS).every((k) => inputs[k] === WRAP_DEFAULTS[k]);
+
+// The narrowest label that leaves 6 for text (CC-R136)
+const minWidth = (B) => (12 + 2 * B <= 15 ? 12 + 2 * B : (9 + 2 * B) / 0.8);
+
+export function checkWrap(inputs) {
+  const g = wrapGeom(inputs), { w, d, o, B, G } = inputs, cap = capacity({ L: g.W, H: g.H }, { B, G }), cant = [];
+  if (cap.n === 0) cant.push('This label is too big for the sheet. Lower Label width or Cable ⌀.');
+  if (g.tw < 6 - 1e-9) {
+    const fix = up(minWidth(B));
+    cant.push(`A ${fmt(w)} mm label leaves ${fmt(Math.max(0, g.tw))} mm for text after the colour bar. ${fix <= WRAP_RANGES.w.max ? `Raise Label width to ${fix}` : 'Lower Cut border'}.`);
+  }
+  const notes = [];
+  if (g.H < 10 - 1e-9) {
+    const byO = up(10 - Math.PI * d);
+    notes.push(`This label is ${fmt(g.H)} mm tall, which may be too small for the PixCut to cut cleanly. Raise Cable ⌀ to ${up((10 - o) / Math.PI)}${byO <= WRAP_RANGES.o.max ? `, or Overlap to ${byO}` : ''}.`);
+  }
+  if (w > 3 * g.H + 1e-9) notes.push(`This label is over three times as wide as it is tall, so it may twist as it wraps. Lower Label width to ${down(3 * g.H)}.`);
+  if (o < 2 * B - 1e-9) notes.push(`An overlap under twice the cut border may leave a white gap at the seam. Raise Overlap to ${fmt(2 * B)}, or lower Cut border to ${down(o / 2)}.`);
+  if (G < 4) notes.push('Space between cuts is under the tested 4 mm. Raise it to 4, or print one sheet to check.');
+  notes.push(UNTESTED); // until a wrap test print (CC-R137)
+  const per = cap.n;
+  const verdict = cant.length ? "Can't print" : `Prints · ${notes.length} note${notes.length === 1 ? '' : 's'}`;
+  return { g, cap, per, cant, notes, verdict, ok: !cant.length, wrap: true };
 }
 
 // ---------- text (CC-R14 to CC-R21) ----------
@@ -377,11 +457,14 @@ export function readList(o) {
   const src = o.inputs || { H: o.H, d: o.d, s: o.slack, B: o.border, G: o.gap };
   const inputs = { H: num(src.H, 'H'), d: num(src.d, 'd'), s: num(src.s, 's'), B: num(src.B, 'B'), G: num(src.G, 'G') };
   const text = (v, n) => String(v ?? '').slice(0, n);
+  // Style and wrap sizes; a file from before wrap labels reads as Flag (CC-R139)
+  const ws = o.wrap && typeof o.wrap === 'object' ? o.wrap : {}, wn = (k) => { const f = parseFloat(ws[k]), r = WRAP_RANGES[k]; return isFinite(f) && f >= r.min && f <= r.max ? f : WRAP_DEFAULTS[k]; };
+  const style = o.style === 'wrap' ? 'wrap' : 'flag', wrap = { w: wn('w'), d: wn('d'), o: wn('o'), B: wn('B'), G: wn('G') };
   if (Array.isArray(o.types)) {
     const types = o.types.map((t) => ({ id: text(t.id, 40) || slug(), name: text(t.name, 16), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : hex('Charcoal') }));
     if (!types.some((t) => t.id === OTHER)) types.push(startTypes()[4]);
     const ids = new Set(types.map((t) => t.id));
-    return { inputs, types, labels: o.labels.map((l) => ({ l1: text(l.l1, 24), l2: text(l.l2, 36), typeId: ids.has(l.typeId) ? l.typeId : OTHER, qty: clampQty(l.qty), ...(KEY_RE.test(l.k || '') ? { k: l.k } : {}) })) };
+    return { style, inputs, wrap, types, labels: o.labels.map((l) => ({ l1: text(l.l1, 24), l2: text(l.l2, 36), typeId: ids.has(l.typeId) ? l.typeId : OTHER, qty: clampQty(l.qty), ...(KEY_RE.test(l.k || '') ? { k: l.k } : {}) })) };
   }
   // The prototype had colours and no types: each colour in use becomes a type named after it (CC-R52)
   const types = [], other = startTypes()[4];
@@ -391,10 +474,10 @@ export function readList(o) {
     return { l1: text(l.l1, 24), l2: text(l.l2, 36), typeId: id, qty: clampQty(l.qty) };
   });
   types.push(other);
-  return { inputs, types, labels };
+  return { style, inputs, wrap, types, labels };
 }
 
-export const writeList = (s) => ({ version: 1, inputs: s.inputs, types: s.types, labels: s.labels });
+export const writeList = (s) => ({ version: 1, style: s.style === 'wrap' ? 'wrap' : 'flag', inputs: s.inputs, wrap: s.wrap || { ...WRAP_DEFAULTS }, types: s.types, labels: s.labels });
 
 // ---------- GitHub storage: keys, compare and merge (CC-R107 to CC-R111) ----------
 const KEY_RE = /^[a-z0-9]{8,24}$/;
@@ -402,7 +485,7 @@ const KEY_RE = /^[a-z0-9]{8,24}$/;
 export const labelKey = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-4);
 export function withKeys(labels) { for (const l of labels) if (!KEY_RE.test(l.k || '')) l.k = labelKey(); return labels; }
 // cable-ctrl.json is Export list with every label keyed (CC-R107)
-export const listDoc = (s) => writeList({ inputs: { ...s.inputs }, types: s.types.map((t) => ({ ...t })), labels: withKeys(s.labels).map((l) => ({ ...l })) });
+export const listDoc = (s) => writeList({ style: s.style, inputs: { ...s.inputs }, wrap: { ...(s.wrap || WRAP_DEFAULTS) }, types: s.types.map((t) => ({ ...t })), labels: withKeys(s.labels).map((l) => ({ ...l })) });
 export const readDoc = (o) => { const r = readList(o); withKeys(r.labels); return writeList(r); };
 
 const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((y) => [y, x[y]])) : x));
@@ -410,19 +493,21 @@ export const same = (a, b) => stable(a) === stable(b);
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const byKey = (list, key) => new Map((list || []).map((x) => [x[key], x]));
 const LISTS = [['labels', 'k'], ['types', 'id']];
-const INPUT_KEYS = ['H', 'd', 's', 'B', 'G'];
+const INPUT_KEYS = ['H', 'd', 's', 'B', 'G'], WRAP_KEYS = ['w', 'd', 'o', 'B', 'G'];
 const FIELD_NAMES = { l1: 'Line 1', l2: 'Line 2', typeId: 'Type', qty: 'Quantity', name: 'Name', color: 'Colour' };
 const labelName = (l) => (l.l1 || l.l2 || 'A blank label');
 
 // What changed between two copies, for the commit message and the waiting count (CC-R110, CC-R112)
 export function diffLists(base, cur) {
-  const d = { added: [], changed: [], removed: [], types: 0, size: 0 };
+  const d = { added: [], changed: [], removed: [], types: 0, size: 0, style: 0, wrap: 0 };
   const B = byKey(base?.labels, 'k'), C = byKey(cur?.labels, 'k');
   for (const [k, x] of C) { if (!B.has(k)) d.added.push(labelName(x)); else if (!same(B.get(k), x)) d.changed.push(labelName(x)); }
   for (const [k, x] of B) if (!C.has(k)) d.removed.push(labelName(x));
   if (!same(base?.types, cur?.types)) d.types = 1;
   d.size = INPUT_KEYS.filter((f) => !same(base?.inputs?.[f], cur?.inputs?.[f])).length;
-  d.total = d.added.length + d.changed.length + d.removed.length + d.types + d.size;
+  d.style = same(base?.style || 'flag', cur?.style || 'flag') ? 0 : 1;
+  d.wrap = WRAP_KEYS.filter((f) => !same(base?.wrap?.[f], cur?.wrap?.[f])).length;
+  d.total = d.added.length + d.changed.length + d.removed.length + d.types + d.size + d.style + d.wrap;
   return d;
 }
 export function listCommitMessage(base, cur) {
@@ -432,7 +517,9 @@ export function listCommitMessage(base, cur) {
   if (d.changed.length) parts.push(n(d.changed, 'changed'));
   if (d.removed.length) parts.push(n(d.removed, 'removed'));
   if (d.types) parts.push('types changed');
+  if (d.style) parts.push(`style set to ${cur.style === 'wrap' ? 'Wrap' : 'Flag'}`);
   if (d.size) parts.push('tab size changed');
+  if (d.wrap) parts.push('wrap size changed');
   return `Cable Ctrl: ${parts.join(', ') || 'no changes'}`;
 }
 
@@ -461,22 +548,27 @@ export function mergeLists(base, local, remote) {
     }
     out[kind] = clone(list);
   }
-  out.inputs = {};
-  for (const f of INPUT_KEYS) {
-    const lv = local.inputs?.[f], rv = remote.inputs?.[f], bv = base.inputs?.[f];
-    if (same(lv, rv) || same(rv, bv)) out.inputs[f] = lv;
-    else if (same(lv, bv)) out.inputs[f] = rv;
-    else { out.inputs[f] = lv; conflicts.push({ kind: 'inputs', key: f, field: f, local: lv, remote: rv, label: `Tab size · ${RANGES[f].name}` }); }
+  // Sizes and style merge field by field, like labels (CC-R111, CC-R139)
+  const pick = (lv, rv, bv, onBoth) => (same(lv, rv) || same(rv, bv) ? lv : same(lv, bv) ? rv : (onBoth(), lv));
+  for (const [kind, keys, ranges, word] of [['inputs', INPUT_KEYS, RANGES, 'Tab size'], ['wrap', WRAP_KEYS, WRAP_RANGES, 'Wrap size']]) {
+    out[kind] = {};
+    for (const f of keys) {
+      const lv = local[kind]?.[f], rv = remote[kind]?.[f], bv = base[kind]?.[f];
+      out[kind][f] = pick(lv, rv, bv, () => conflicts.push({ kind, key: f, field: f, local: lv, remote: rv, label: `${word} · ${ranges[f].name}` }));
+    }
   }
+  const ls = local.style || 'flag', rs = remote.style || 'flag', bs = base.style || 'flag';
+  out.style = pick(ls, rs, bs, () => conflicts.push({ kind: 'style', key: 'style', field: 'style', local: ls, remote: rs, label: 'Label style' }));
   if (!out.types.some((t) => t.id === OTHER)) out.types.push(startTypes()[4]);
   const ids = new Set(out.types.map((t) => t.id));
   for (const l of out.labels) if (!ids.has(l.typeId)) l.typeId = OTHER; // a type removed on one side
-  return { list: { version: 1, ...out }, conflicts };
+  return { list: { version: 1, style: out.style, inputs: out.inputs, wrap: out.wrap, types: out.types, labels: out.labels }, conflicts };
 }
 // CC-S19: apply the person's choice for one field
 export function resolveListConflict(list, cf, keep) {
   const v = clone(keep === 'remote' ? cf.remote : cf.local) ?? null;
-  if (cf.kind === 'inputs') { list.inputs[cf.field] = v; return; }
+  if (cf.kind === 'style') { list.style = v; return; }
+  if (cf.kind === 'inputs' || cf.kind === 'wrap') { list[cf.kind][cf.field] = v; return; }
   const key = cf.kind === 'labels' ? 'k' : 'id', x = list[cf.kind].find((y) => y[key] === cf.key);
   if (x) x[cf.field] = v;
 }
@@ -485,9 +577,10 @@ export function resolveListConflict(list, cf, keep) {
 export function localDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-export const sheetName = (i, n, d) => `cable-tabs-90x170-${localDate(d)}-sheet-${i + 1}-of-${n}.png`;
+const kindOf = (style) => (style === 'wrap' ? 'wraps' : 'tabs');
+export const sheetName = (i, n, d, style) => `cable-${kindOf(style)}-90x170-${localDate(d)}-sheet-${i + 1}-of-${n}.png`;
 export const listName = (d) => `cable-tabs-list-${localDate(d)}.json`;
-export const zipName = (d) => `cable-tabs-90x170-${localDate(d)}.zip`;
+export const zipName = (d, style) => `cable-${kindOf(style)}-90x170-${localDate(d)}.zip`;
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (u8) => { let c = 0xffffffff; for (const b of u8) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };

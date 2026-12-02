@@ -150,6 +150,11 @@ details.alltools[open]>summary::after{content:"▴";color:var(--accent-text)}
 .setv b{font-family:"JetBrains Mono",monospace;font-weight:500;font-size:var(--t-body)}
 .setl{margin:0;padding:0;list-style:none;font-size:var(--t-cap);display:flex;flex-direction:column;gap:3px}
 #art{display:block;width:100%;height:auto}
+body[data-style="wrap"] #art,body[data-style="wrap"] #dim{max-width:377px}
+body[data-style="wrap"] #side{max-width:377px!important}
+body:not([data-style="wrap"]) .only-wrap,body[data-style="wrap"] .only-flag{display:none!important}
+.setv.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.setv.two b{font-size:var(--t-cap);text-align:right}
 .note{margin:0}
 .guide{display:grid;grid-template-columns:233px minmax(0,1fr);gap:34px;align-items:start}
 .guide nav{display:flex;flex-direction:column;border-top:1px solid var(--ink)}
