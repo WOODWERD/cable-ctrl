@@ -2,6 +2,13 @@
 
 Newest first. Versions are public betas until A1.0.0.
 
+## x0.0.9 — 2026-12-02
+
+- Each wrap label can have its own cable size and width. In Wrap, every row has ⌀ and Width fields; leave them blank to use the size in Label Tab Design.
+- The spreadsheet template has Cable ⌀ and Label width columns, in mm. A size out of range skips its row and names it, so a label is never printed the wrong size.
+- Labels of different sizes fill the sheet in rows, in list order. Label Print lists the heat shrink tube and cut length for each cable size.
+- A label whose own size can't print says so on its row, and Save waits until it's fixed.
+
 ## x0.0.8 — 2026-12-02
 
 - Wrap labels. Choose Wrap in Label Tab Design for a flat label that wraps the cable under clear heat shrink. Set the label width and the cable size, and the height follows from the cable.

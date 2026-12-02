@@ -12,6 +12,7 @@ const POINTER = '<svg class="ic solid" viewBox="0 0 24 24" aria-hidden="true"><p
 
 const S = { style: 'flag', inputs: { ...c.DEFAULTS }, wrap: { ...c.WRAP_DEFAULTS }, types: c.startTypes(), labels: c.exampleLabels(), sel: 0, examples: true, panel: null, plan: null, fileNote: '', stored: true, saving: false };
 const bad = {}; // input id → message
+const rowBad = new WeakMap(); // label → { d, w } messages for its own sizes
 // Each field: which size it sets, and its range (CC-R02, CC-R122). Wrap ids start with w.
 const FIELDS = {
   ...Object.fromEntries(Object.keys(c.RANGES).map((k) => [k, { obj: 'inputs', key: k, ranges: c.RANGES, style: 'flag' }])),
@@ -102,6 +103,16 @@ function drawWrap(ctx, g, lab, ox, oy, k, outline) {
   }
 }
 
+// A wrap page: each tab placed by core.wrapLayout (CC-R147)
+function drawWrapPage(canvas, page, k) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = Math.round(c.SHEET.W * k); canvas.height = Math.round(c.SHEET.H * k);
+  page.forEach((t) => {
+    ctx.save(); ctx.translate(t.cx * k, t.cy * k); if (t.rot) ctx.rotate(-Math.PI / 2);
+    drawWrap(ctx, t.g, t.lab, -t.g.W / 2 * k, -t.g.H / 2 * k, k, false); ctx.restore();
+  });
+}
+
 function drawSheet(canvas, tabs, g, cap, k) {
   const wrap = !!g.bar, { G } = wrap ? S.wrap : S.inputs, ctx = canvas.getContext('2d');
   canvas.width = Math.round(c.SHEET.W * k); canvas.height = Math.round(c.SHEET.H * k);
@@ -153,7 +164,7 @@ function renderWrapDim(g) {
     ${g.bar >= sm * 2.4 ? text(g.B + g.bar / 2, H / 2 + sm * 0.36, 'Bar', 'var(--soft)', 'Inter', sm) : ''}`;
 }
 function renderWrapSide(g, lab, color) {
-  const f = (n) => n.toFixed(2), t = c.wrapText(lab.l1, lab.l2, g, measure), n = t.n || c.wrapCopies(g, !!(t.l1 && t.l2)), cut = c.heatShrink(S.wrap).cut;
+  const f = (n) => n.toFixed(2), t = c.wrapText(lab.l1, lab.l2, g, measure), n = t.n || c.wrapCopies(g, !!(t.l1 && t.l2)), cut = c.heatShrink(c.sizeOf(S.wrap, lab)).cut;
   const ticks = Array.from({ length: n }, (_, q) => { const a = (-90 + 360 * (q + 0.5) / n) * Math.PI / 180; return `M${f(11 + 8.4 * Math.cos(a))} ${f(11 + 8.4 * Math.sin(a))}L${f(11 + 9.8 * Math.cos(a))} ${f(11 + 9.8 * Math.sin(a))}`; }).join('');
   const sk = 36 / (g.W + 6), sl = (g.W + 6) * sk, sx = 26 + (36 - sl) / 2;
   const side = $('side');
@@ -179,12 +190,13 @@ function renderSide(color) {
 function renderArt(g) {
   const lab = S.labels[S.sel], dpr = window.devicePixelRatio || 1, canvas = $('art'), m = 3 * dpr;
   if (g.bar) {
+    g = c.wrapGeom(c.sizeOf(S.wrap, lab)); // the selected label's own size (CC-U40)
     const k = Math.max(6, 377 / g.W) * dpr;
     canvas.width = Math.round(g.W * k + 2 * m); canvas.height = Math.round(g.H * k + 2 * m);
     drawWrap(canvas.getContext('2d'), g, lab, m, m, k, true);
     const t = c.wrapText(lab.l1, lab.l2, g, measure);
     canvas.setAttribute('aria-label', `Print artwork for the selected label: colour bar, then the text ${t.n ? nW(t.n) : 'left blank to write on'}; the dashed line is where it cuts`);
-    $('artName').textContent = `${t.l1 || t.l2 || 'Blank wrap'}, as printed`;
+    $('artName').textContent = `${t.l1 || t.l2 || 'Blank wrap'}, ${+g.d.toFixed(1)} × ${+g.W.toFixed(1)}, as printed`;
     return renderWrapSide(g, lab, typeOf(lab.typeId).color);
   }
   canvas.setAttribute('aria-label', 'Print artwork for the selected label; the dashed line is where it cuts');
@@ -397,7 +409,17 @@ function buildList() {
     q.oninput = () => { lab.qty = c.clampQty(q.value); changed(); };
     const x = el('button', 'key sq'); x.type = 'button'; x.innerHTML = X_ICON; x.setAttribute('aria-label', `Remove label ${i + 1}`);
     x.onclick = () => { S.labels.splice(i, 1); if (S.sel > i) S.sel--; buildList(); changed(); };
-    grid.append(ty, field('l1', 24, 'Line 1', 't1'), field('l2', 36, 'Line 2', 't2'), q, x);
+    // CC-R144: blank uses the list's size, shown as the placeholder
+    const size = (key, name) => {
+      const f = el('input', 'in m sz only-wrap'); f.inputMode = 'decimal'; f.dataset.k = key; f.value = lab[key] ?? ''; f.setAttribute('aria-label', `Label ${i + 1} ${name}, mm, blank uses the list's`);
+      f.oninput = () => {
+        const v = f.value.trim(), e = v === '' ? '' : c.rangeError(key, v, c.WRAP_RANGES);
+        rowBad.set(lab, { ...rowBad.get(lab), [key]: e }); f.classList.toggle('bad', !!e);
+        if (!e) { if (v === '') delete lab[key]; else lab[key] = parseFloat(v); changed(); } else refresh();
+      };
+      return f;
+    };
+    grid.append(ty, field('l1', 24, 'Line 1', 't1'), field('l2', 36, 'Line 2', 't2'), q, size('d', 'cable diameter'), size('w', 'label width'), x);
     rowc.append(grid, notes); row.append(pick, rowc);
     row.addEventListener('focusin', () => select(i)); row.addEventListener('click', () => select(i));
     box.append(div, row);
@@ -405,20 +427,29 @@ function buildList() {
 }
 
 function refreshList(check) {
-  const g = check.g, per = check.ok ? check.per : 0, m = c.sheetMarks(S.labels, per);
+  const g = check.g, per = check.ok ? check.per : 0, m = check.wrap ? check.sheet : c.sheetMarks(S.labels, per);
   const rows = [...$('labels').querySelectorAll('.rowwrap')], divs = [...$('labels').querySelectorAll('.div')];
   let flagged = 0;
   S.labels.forEach((lab, i) => {
     const d = divs[i], mk = m.marks[i], notes = rows[i].querySelector('.strips');
     d.hidden = !mk.before; d.textContent = ''; if (mk.before) d.append(el('b', '', mk.before));
-    const t = check.wrap ? c.wrapText(lab.l1, lab.l2, g, measure) : c.textLayout(lab.l1, lab.l2, g, Math.min(S.inputs.B, g.N / 2 - 0.5), measure);
+    const t = check.wrap ? c.wrapText(lab.l1, lab.l2, c.wrapGeom(c.sizeOf(S.wrap, lab)), measure) : c.textLayout(lab.l1, lab.l2, g, Math.min(S.inputs.B, g.N / 2 - 0.5), measure);
     notes.textContent = '';
+    if (check.wrap) {
+      rows[i].querySelectorAll('.sz').forEach((f) => { f.placeholder = String(S.wrap[f.dataset.k]); });
+      const rb = rowBad.get(lab) || {};
+      Object.entries(rb).forEach(([k, e]) => { if (e) notes.append(strip('bad', c.WRAP_RANGES[k].name, e)); });
+      const own = check.rows[i];
+      own.cant.forEach((m) => notes.append(strip('bad', "Can't print", m)));
+      own.notes.forEach((m) => notes.append(strip('warn', 'Note', m)));
+    }
     if (t.small) { flagged++; notes.append(strip('warn', 'Text too small', check.wrap ? `${t.small} is small. Shorten it, or raise Label width or Cable ⌀.` : `${t.small} is small. Shorten it or raise the tab height.`)); }
     if (mk.split) notes.append(el('span', 'small', mk.split));
   });
   const noun = check.wrap ? 'labels' : 'tabs';
-  $('fill').textContent = !check.ok ? `${m.total || c.tabList(S.labels).length} ${noun} waiting on the ${check.wrap ? 'label' : 'tab'} size`
-    : m.total ? `${m.total} ${noun} on ${m.sheets} sheet${m.sheets === 1 ? '' : 's'} · ${m.open ? `${m.open} open spot${m.open === 1 ? '' : 's'} on sheet ${m.sheets}` : 'last sheet is full'}` : `No ${noun} yet`;
+  $('fill').textContent = check.wrap && check.listOk && check.rowsBad ? `${m.total} labels waiting on ${check.rowsBad} label${check.rowsBad === 1 ? '' : 's'} to fix`
+    : !check.ok ? `${m.total || c.tabList(S.labels).length} ${noun} waiting on the ${check.wrap ? 'label' : 'tab'} size`
+    : m.total && m.open == null ? `${m.total} ${noun} on ${m.sheets} sheet${m.sheets === 1 ? '' : 's'}` : m.total ? `${m.total} ${noun} on ${m.sheets} sheet${m.sheets === 1 ? '' : 's'} · ${m.open ? `${m.open} open spot${m.open === 1 ? '' : 's'} on sheet ${m.sheets}` : 'last sheet is full'}` : `No ${noun} yet`;
   return { total: c.tabList(S.labels).length, sheets: m.sheets, flagged };
 }
 
@@ -565,6 +596,7 @@ function sheetPanel(p) {
   p.append(from);
   r.notes.forEach((s) => { const [a, ...b] = s.split(': '); p.append(strip('warn', a, b.join(': '))); });
   if (r.custom) p.append(el('p', 'small', 'Custom colours can shift in print. Print one tab to check.'));
+  if (r.sized && !isWrap()) p.append(strip('', 'Sizes', 'Cable ⌀ and Label width are for wrap labels. Switch to Wrap to use them.'));
   r.skipped.slice(0, 8).forEach((s) => { const [a, b] = s.split(': '); p.append(strip('warn', a, `${b} It wasn't added.`)); });
   if (r.skipped.length > 8) p.append(el('p', 'small', `And ${r.skipped.length - 8} more rows.`));
   const apply = (labels) => { Object.assign(S, { labels, types: r.types, sel: 0, examples: false, panel: null, plan: null }); renderPanel(); buildList(); changed(); };
@@ -604,15 +636,16 @@ function download(blob, name) {
 
 // ---------- saving (CC-R30, CC-R40, CC-R41) ----------
 const sheetTabs = (per) => { const tabs = c.tabList(S.labels), out = []; for (let i = 0; i < tabs.length; i += per) out.push(tabs.slice(i, i + per)); return out; };
+const sheetGroups = (check) => (!check.ok ? [] : check.wrap ? check.layout.pages : sheetTabs(check.per));
 
 async function sheetBlob(tabs, check) {
   const canvas = document.createElement('canvas');
-  drawSheet(canvas, tabs, check.g, check.cap, 300 / 25.4);
+  if (check.wrap) drawWrapPage(canvas, tabs, 300 / 25.4); else drawSheet(canvas, tabs, check.g, check.cap, 300 / 25.4);
   return new Promise((r) => canvas.toBlob(r, 'image/png'));
 }
 
 async function saveSheets(which) {
-  const check = checkNow(), groups = sheetTabs(check.per), n = groups.length, list = which ?? groups.map((_, i) => i), note = $('saveNote');
+  const check = checkNow(), groups = sheetGroups(check), n = groups.length, list = which ?? groups.map((_, i) => i), note = $('saveNote');
   if (!check.ok || !n || S.saving) return;
   S.saving = true; refresh();
   try {
@@ -641,17 +674,17 @@ async function saveSheets(which) {
 }
 
 // ---------- refresh ----------
-const checkNow = () => (isWrap() ? c.checkWrap(S.wrap) : c.checkDesign(S.inputs));
+const checkNow = () => (isWrap() ? c.checkWrapList(S.wrap, S.labels) : c.checkDesign(S.inputs));
 let sheetTimer = 0;
 
 function renderSheets(check) {
-  const box = $('sheets'), groups = check.ok ? sheetTabs(check.per) : [];
+  const box = $('sheets'), groups = sheetGroups(check);
   box.textContent = '';
   groups.slice(0, 24).forEach((tabs, i) => {
     const fig = el('figure', 'sheet'), canvas = el('canvas');
     const noun = check.wrap ? 'labels' : 'tabs';
     canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Sheet ${i + 1} of ${groups.length}, ${tabs.length} ${noun}`);
-    drawSheet(canvas, tabs, check.g, check.cap, 340 / 90);
+    if (check.wrap) drawWrapPage(canvas, tabs, 340 / 90); else drawSheet(canvas, tabs, check.g, check.cap, 340 / 90);
     fig.append(canvas, el('figcaption', 'small mono', `Sheet ${i + 1} of ${groups.length} · ${tabs.length} ${noun}`));
     if (groups.length > 1) fig.append(button('key', `Save sheet ${i + 1}`, () => saveSheets([i])));
     box.append(fig);
@@ -669,10 +702,11 @@ function refresh(keepNote) {
   const inputBad = Object.keys(bad).filter((k) => bad[k] && FIELDS[k].style === S.style);
   inputBad.forEach((k) => a1.append(strip('bad', FIELDS[k].ranges[FIELDS[k].key].name, bad[k])));
   check.cant.forEach((m) => a1.append(strip('bad', "Can't print", m)));
-  if (check.ok) check.notes.forEach((m) => a1.append(strip('warn', 'Note', m)));
+  if (check.wrap ? check.listOk : check.ok) check.notes.forEach((m) => a1.append(strip('warn', 'Note', m)));
   if (S.undoTab) a1.append(strip('ok', 'Done', `${S.undoTab.style === 'wrap' ? 'Wrap' : 'Tab'} size is back to the defaults.`, { label: 'Undo', run: undoReset }));
   $('resetTab').disabled = (wrap ? c.isWrapDefault(S.wrap) : c.isDefault(S.inputs)) && !inputBad.length;
-  state('a1State', inputBad.length ? `${inputBad.length} field${inputBad.length === 1 ? '' : 's'} to fix` : check.verdict, inputBad.length || !check.ok ? 'bad' : check.notes.length ? 'warn' : 'ok');
+  const a1ok = check.wrap ? check.listOk : check.ok;
+  state('a1State', inputBad.length ? `${inputBad.length} field${inputBad.length === 1 ? '' : 's'} to fix` : check.verdict, inputBad.length || !a1ok ? 'bad' : check.notes.length ? 'warn' : 'ok');
   const rows = wrap
     ? [['Wrap height', `π·${g.d.toFixed(1)} + ${g.o} = ${g.H.toFixed(1)}`], ['Label', `${g.W.toFixed(1)} × ${g.H.toFixed(1)}`], ['Colour bar', g.bar.toFixed(1)], ['Two lines', `lettered ${nW(c.wrapCopies(g, true))}`], ['One line', `lettered ${nW(c.wrapCopies(g, false))}`]]
     : [['Wrap length', `π·${S.inputs.d.toFixed(1)} + ${S.inputs.s} = ${g.W.toFixed(1)}`], ['Overall', g.L.toFixed(1)], ['Face', `${g.P.toFixed(1)} × ${g.H.toFixed(1)}`], ['Neck height', g.N.toFixed(1)]];
@@ -696,23 +730,31 @@ function refresh(keepNote) {
   if (S.fileNote) a2.append(strip('bad', 'File', S.fileNote));
   $('examples').hidden = !S.examples;
   const sy = gh ? { ok: ['Synced', ''], busy: ['Saving', 'busy'], offline: [`Offline · ${waiting(S.sync?.base, localDoc())} unsent`, 'warn'], error: ['Needs attention', 'bad'], conflict: ['Needs attention', 'warn'], idle: ['Nothing to sync yet', ''], off: ['Connecting', 'busy'] }[S.syncState] : null;
-  const a2Base = !S.stored ? 'Not saving' : list.flagged ? `${list.flagged} label${list.flagged === 1 ? '' : 's'} to check` : list.total ? `${list.total} tabs` : '0 tabs';
-  const a2Tone = sy?.[1] === 'bad' ? 'bad' : !S.stored || list.flagged || sy?.[1] === 'warn' ? 'warn' : sy?.[1] === 'busy' ? 'busy' : list.total ? 'ok' : 'idle';
+  const rowsBad = check.wrap ? check.rowsBad : 0;
+  const a2Base = !S.stored ? 'Not saving' : rowsBad ? `${rowsBad} label${rowsBad === 1 ? '' : 's'} can't print` : list.flagged ? `${list.flagged} label${list.flagged === 1 ? '' : 's'} to check` : `${list.total} ${wrap ? 'labels' : 'tabs'}`;
+  const a2Tone = sy?.[1] === 'bad' || rowsBad ? 'bad' : !S.stored || list.flagged || sy?.[1] === 'warn' ? 'warn' : sy?.[1] === 'busy' ? 'busy' : list.total ? 'ok' : 'idle';
   state('a2State', sy ? `${a2Base} · ${sy[0]}` : a2Base, a2Tone);
   // Area 3
   const none = !list.total;
   $('borderOut').textContent = (wrap ? S.wrap.B : S.inputs.B).toFixed(1);
-  if (wrap) { const hs = c.heatShrink(S.wrap); $('tubeOut').textContent = hs.text; $('cutOut').textContent = `${String(+hs.cut.toFixed(1))} mm`; $('shrinkNote').textContent = hs.advice; }
+  if (wrap) {
+    const list = c.heatShrinkList(S.wrap, S.labels), one = list.length <= 1, hs = list[0] || c.heatShrink(S.wrap), mm = (n) => `${+n.toFixed(1)} mm`;
+    $('shrinkOne').hidden = !one; $('shrinkTable').hidden = one; // CC-U41
+    $('tubeOut').textContent = hs.text; $('cutOut').textContent = mm(hs.cut);
+    $('shrinkTable').innerHTML = '<span class="micro">⌀</span><span class="micro">Tube</span><span class="micro">Cut to</span><span class="micro">Labels</span>'
+      + list.map((x) => `<b>${+x.d.toFixed(1)}</b><b>${x.tube ? x.text : 'None fits'}</b><b>${mm(x.cut)}</b><b>${x.n}</b>`).join('');
+    $('shrinkNote').textContent = one ? hs.advice : list.find((x) => !x.tube)?.advice || 'Clear 2:1 tube. Each cut seals 3 mm past each end of its label.';
+  }
   const sn = $('sheetNote'); sn.hidden = check.ok && !none;
-  sn.textContent = !check.ok ? "This design can't print yet. See Label Tab Design." : 'Set a quantity on at least one label to make a sheet.';
+  sn.textContent = rowsBad && a1ok ? "A label can't print yet. See Label Information." : !check.ok ? "This design can't print yet. See Label Tab Design." : 'Set a quantity on at least one label to make a sheet.';
   const count = check.ok ? list.sheets : 0;
   state('a3State', S.saving ? 'Saving' : !check.ok ? "Can't print" : none ? 'Nothing to save yet' : `${count} sheet${count === 1 ? '' : 's'} ready`, S.saving ? 'busy' : !check.ok ? 'bad' : none ? 'idle' : 'ok');
   const go = $('save'); go.disabled = !check.ok || none || S.saving;
   go.className = S.panel === 'types' || !S.panel ? 'key go' : 'key'; // one filled action at a time (CC-U16)
   $('saveText').textContent = S.saving ? 'Saving…' : count > 1 ? `Save ${count} sheets` : count === 1 ? 'Save sheet' : 'Save sheets';
-  if (!keepNote && !S.saving) $('saveNote').textContent = !check.ok ? 'Fix the size in Label Tab Design first.' : none ? 'Add a quantity in Label Information first.' : '';
-  led('ledDesign', inputBad.length || !check.ok ? 'fault' : 'ok');
-  led('ledLabels', !S.stored || list.flagged ? 'busy' : list.total ? 'ok' : '');
+  if (!keepNote && !S.saving) $('saveNote').textContent = rowsBad && a1ok ? "Fix the label marked Can't print in Label Information first." : !check.ok ? 'Fix the size in Label Tab Design first.' : none ? 'Add a quantity in Label Information first.' : '';
+  led('ledDesign', inputBad.length || !a1ok ? 'fault' : 'ok');
+  led('ledLabels', rowsBad ? 'fault' : !S.stored || list.flagged ? 'busy' : list.total ? 'ok' : '');
   led('ledSheets', S.saving ? 'busy' : !check.ok ? 'fault' : none ? '' : 'ok', S.saving);
   clearTimeout(sheetTimer); sheetTimer = setTimeout(() => renderSheets(checkNow()), 120);
 }

@@ -222,6 +222,80 @@ export function checkWrap(inputs) {
   return { g, cap, per, cant, notes, verdict, ok: !cant.length, wrap: true };
 }
 
+// ---------- per-label wrap sizes (CC-R140 to CC-R151) ----------
+const inRange = (v, k) => { const f = typeof v === 'number' ? v : NaN, r = WRAP_RANGES[k]; return isFinite(f) && f >= r.min && f <= r.max; };
+// A label's own Cable ⌀ and Label width, blank meaning the list's (CC-R140)
+export const sizeOf = (wrap, lab) => ({ ...wrap, d: inRange(lab?.d, 'd') ? lab.d : wrap.d, w: inRange(lab?.w, 'w') ? lab.w : wrap.w });
+export const hasOwnSize = (lab) => inRange(lab?.d, 'd') || inRange(lab?.w, 'w');
+const sizeKey = (z) => `${z.d}|${z.w}`;
+
+// Row wording: the row names its own field, not Area 1's (CC-R146)
+const forRow = (m) => m.replace('Raise Label width to', 'Raise its width to').replace('Lower Label width to', 'Lower its width to').replace('Raise Cable ⌀ to', 'Raise its ⌀ to');
+
+// Places every tab: a grid when all are one size (CC-R31, CC-R132), rows in list order when mixed (CC-R147)
+export function wrapLayout(labels, wrap) {
+  const tabs = tabList(labels).map((lab) => ({ lab, z: sizeOf(wrap, lab) }));
+  const kinds = new Set(tabs.map((t) => sizeKey(t.z))), uniform = kinds.size <= 1, { B, G } = wrap, m = margin(B), pages = [];
+  if (!tabs.length) return { pages, uniform, per: 0 };
+  if (uniform) {
+    const g = wrapGeom(tabs[0].z), cap = capacity({ L: g.W, H: g.H }, { B, G });
+    if (!cap.n) return { pages, uniform, per: 0 };
+    const bw = cap.cols * cap.w + (cap.cols - 1) * G, bh = cap.rows * cap.h + (cap.rows - 1) * G, x0 = (SHEET.W - bw) / 2, y0 = (SHEET.H - bh) / 2;
+    tabs.forEach((t, i) => {
+      const j = i % cap.n, r = Math.floor(j / cap.cols), q = j % cap.cols;
+      if (j === 0) pages.push([]);
+      pages.at(-1).push({ lab: t.lab, g, cx: x0 + q * (cap.w + G) + cap.w / 2, cy: y0 + r * (cap.h + G) + cap.h / 2, rot: cap.rot });
+    });
+    return { pages, uniform, per: cap.n };
+  }
+  let page = null, x = m, y = m, rowH = 0;
+  tabs.forEach((t) => {
+    const g = wrapGeom(t.z);
+    if (page && x > m && x + g.W > SHEET.W - m + 1e-9) { x = m; y += rowH + G; rowH = 0; }
+    if (!page || y + g.H > SHEET.H - m + 1e-9) { page = []; pages.push(page); x = m; y = m; rowH = 0; }
+    page.push({ lab: t.lab, g, cx: x + g.W / 2, cy: y + g.H / 2, rot: false });
+    x += g.W + G; rowH = Math.max(rowH, g.H);
+  });
+  return { pages, uniform, per: 0 };
+}
+
+// Dividers and splits from where each tab actually landed (CC-R148)
+export function marksFromPages(labels, pages) {
+  const sheetOf = []; pages.forEach((p, i) => p.forEach(() => sheetOf.push(i)));
+  const marks = labels.map(() => ({ before: '', split: '' })); let k = 0, total = 0;
+  labels.forEach((l, i) => {
+    const q = clampQty(l.qty); if (!q) return;
+    const a = sheetOf[k], b = sheetOf[k + q - 1];
+    if (k === 0 || sheetOf[k - 1] !== a) marks[i].before = `Sheet ${a + 1}`;
+    if (b !== a) { const before = sheetOf.slice(k, k + q).filter((s) => s === a).length; marks[i].split = `Splits onto sheet ${b + 1}: ${before} before, ${q - before} after`; }
+    k += q; total += q;
+  });
+  return { marks, total, sheets: pages.length, open: null };
+}
+
+// One heat shrink line per cable size and width in use, largest cable first (CC-R149)
+export function heatShrinkList(wrap, labels) {
+  const by = new Map();
+  labels.forEach((l) => { const q = clampQty(l.qty); if (!q) return; const z = sizeOf(wrap, l), k = sizeKey(z); by.set(k, { z, n: (by.get(k)?.n || 0) + q }); });
+  return [...by.values()].sort((a, b) => b.z.d - a.z.d || b.z.w - a.z.w).map(({ z, n }) => ({ d: z.d, w: z.w, n, ...heatShrink(z) }));
+}
+
+// The list's own check, plus each label's own size (CC-R146)
+export function checkWrapList(wrap, labels) {
+  const base = checkWrap(wrap), memo = new Map();
+  const rows = labels.map((l) => {
+    if (!hasOwnSize(l)) return { cant: [], notes: [] };
+    const z = sizeOf(wrap, l), k = sizeKey(z);
+    if (!memo.has(k)) { const r = checkWrap(z); memo.set(k, { cant: r.cant.map(forRow), notes: r.notes.filter((n) => n !== UNTESTED && !n.startsWith('Space between cuts')).map(forRow) }); }
+    return memo.get(k);
+  });
+  const rowsBad = rows.filter((r) => r.cant.length).length, ok = base.ok && !rowsBad;
+  const layout = ok ? wrapLayout(labels, wrap) : { pages: [], uniform: true, per: 0 };
+  const sheet = !ok ? { marks: labels.map(() => ({ before: '', split: '' })), total: tabList(labels).length, sheets: 0, open: 0 }
+    : layout.uniform ? sheetMarks(labels, layout.per) : marksFromPages(labels, layout.pages);
+  return { ...base, ok, rows, rowsBad, layout, sheet, mixed: !layout.uniform, listOk: base.ok };
+}
+
 // ---------- text (CC-R14 to CC-R21) ----------
 const SHORT = [[/<->/g, '↔'], [/->/g, '→'], [/<-/g, '←'], [/\*/g, '·']];
 export const fixSymbols = (t) => SHORT.reduce((s, [re, ch]) => s.replace(re, ch), String(t));
@@ -320,6 +394,8 @@ export function readTable(table) {
   const head = (table[0] || []).map((h) => String(h).trim().toLowerCase());
   const col = (n) => head.indexOf(n), c1 = col('line 1'), c2 = col('line 2'), ct = col('type'), cq = col('quantity');
   const cc = col('colour') >= 0 ? col('colour') : col('color');
+  const anyCol = (names) => names.map(col).find((k) => k >= 0) ?? -1;
+  const cd = anyCol(['cable ⌀', 'cable ø', 'cable dia', 'cable diameter', 'diameter', 'dia']), cw = anyCol(['label width', 'width']);
   if (c1 < 0 && c2 < 0) return { error: BAD_COLUMNS, rows: [], skipped: [] };
   const rows = [], skipped = [], notes = [];
   table.slice(1).forEach((r, i) => {
@@ -331,9 +407,17 @@ export function readTable(table) {
     if (type.length > 16) return skipped.push(`Row ${n}: Type is over 16 characters.`);
     const qty = q === '' ? 2 : Number(q);
     if (!Number.isInteger(qty) || qty < 0 || qty > 99) return skipped.push(`Row ${n}: Quantity must be a whole number from 0 to 99.`);
+    // A wrong size would print a label that doesn't fit, so it skips the row (CC-R141, CC-R142)
+    const size = {};
+    for (const [k, c] of [['d', cd], ['w', cw]]) {
+      const raw = get(c); if (!raw) continue;
+      const m = raw.match(/^(\d+(?:[.,]\d+)?)\s*(?:mm)?$/i), v = m ? parseFloat(m[1].replace(',', '.')) : NaN, r = WRAP_RANGES[k];
+      if (!(v >= r.min && v <= r.max)) return skipped.push(`Row ${n}: ${r.name} must be ${r.min} to ${r.max} mm.`);
+      size[k] = v;
+    }
     // A bad colour never costs the label (CC-R74)
     if (raw && !color) notes.push(`Row ${n}: Colour "${raw}" isn't a palette name or hex. The label was added with its type's colour.`);
-    rows.push({ l1, l2, type, qty, color, n });
+    rows.push({ l1, l2, type, qty, color, n, ...size });
   });
   return { rows, skipped, notes };
 }
@@ -381,7 +465,7 @@ export function planImport(state, read) {
       }
     }
     if (r.color) used.push(r.color);
-    return { l1: r.l1, l2: r.l2, typeId: t.id, qty: r.qty };
+    return { l1: r.l1, l2: r.l2, typeId: t.id, qty: r.qty, ...(r.d != null ? { d: r.d } : {}), ...(r.w != null ? { w: r.w } : {}) };
   });
   const before = new Map(state.types.map((t) => [t.id, t.color]));
   const recoloured = types.filter((t) => before.has(t.id) && before.get(t.id).toUpperCase() !== t.color.toUpperCase())
@@ -389,7 +473,8 @@ export function planImport(state, read) {
   const custom = used.some((h) => !isPaletteColour(h));
   const row = (s) => +(s.match(/^Row (\d+)/) || [, 0])[1];
   notes.sort((a, b) => row(a) - row(b));
-  return { labels, types, added, recoloured, custom, notes, skipped: read.skipped };
+  const sized = labels.filter((l) => l.d != null || l.w != null).length;
+  return { labels, types, added, recoloured, custom, notes, skipped: read.skipped, sized };
 }
 
 // ---------- .xlsx, read locally with no library ----------
@@ -449,6 +534,8 @@ export async function readXlsx(buf) {
 }
 
 // ---------- saved lists (CC-R50 to CC-R53) ----------
+// A label's own wrap sizes, kept only when set and in range (CC-R151)
+const ownSize = (l) => ({ ...(inRange(l.d, 'd') ? { d: l.d } : {}), ...(inRange(l.w, 'w') ? { w: l.w } : {}) });
 const OLD_COLOURS = { '#d9a30b': 'Gold', '#c8462c': 'Red', '#2f6f8f': 'Blue', '#3d7a4a': 'Green', '#7a4fa0': 'Purple', '#2b2d31': 'Charcoal' };
 
 export function readList(o) {
@@ -464,7 +551,7 @@ export function readList(o) {
     const types = o.types.map((t) => ({ id: text(t.id, 40) || slug(), name: text(t.name, 16), color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : hex('Charcoal') }));
     if (!types.some((t) => t.id === OTHER)) types.push(startTypes()[4]);
     const ids = new Set(types.map((t) => t.id));
-    return { style, inputs, wrap, types, labels: o.labels.map((l) => ({ l1: text(l.l1, 24), l2: text(l.l2, 36), typeId: ids.has(l.typeId) ? l.typeId : OTHER, qty: clampQty(l.qty), ...(KEY_RE.test(l.k || '') ? { k: l.k } : {}) })) };
+    return { style, inputs, wrap, types, labels: o.labels.map((l) => ({ l1: text(l.l1, 24), l2: text(l.l2, 36), typeId: ids.has(l.typeId) ? l.typeId : OTHER, qty: clampQty(l.qty), ...ownSize(l), ...(KEY_RE.test(l.k || '') ? { k: l.k } : {}) })) };
   }
   // The prototype had colours and no types: each colour in use becomes a type named after it (CC-R52)
   const types = [], other = startTypes()[4];
@@ -494,7 +581,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const byKey = (list, key) => new Map((list || []).map((x) => [x[key], x]));
 const LISTS = [['labels', 'k'], ['types', 'id']];
 const INPUT_KEYS = ['H', 'd', 's', 'B', 'G'], WRAP_KEYS = ['w', 'd', 'o', 'B', 'G'];
-const FIELD_NAMES = { l1: 'Line 1', l2: 'Line 2', typeId: 'Type', qty: 'Quantity', name: 'Name', color: 'Colour' };
+const FIELD_NAMES = { l1: 'Line 1', l2: 'Line 2', typeId: 'Type', qty: 'Quantity', name: 'Name', color: 'Colour', d: 'Cable ⌀', w: 'Label width' };
 const labelName = (l) => (l.l1 || l.l2 || 'A blank label');
 
 // What changed between two copies, for the commit message and the waiting count (CC-R110, CC-R112)

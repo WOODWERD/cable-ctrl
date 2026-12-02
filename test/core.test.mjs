@@ -102,7 +102,7 @@ const state = () => ({ types: c.startTypes(), labels: [] });
 test('CC-A35 the template reads correctly', async () => {
   const buf = readFileSync(new URL('../site/cable-ctrl-template.xlsx', import.meta.url));
   const table = await c.readXlsx(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
-  assert.deepEqual(table[0], ['Line 1', 'Line 2', 'Type', 'Colour', 'Quantity']);
+  assert.deepEqual(table[0].slice(0, 5), ['Line 1', 'Line 2', 'Type', 'Colour', 'Quantity']);
   const plan = c.planImport(state(), c.readTable(table));
   assert.equal(plan.skipped.length, 0); assert.ok(plan.labels.length >= 3);
   assert.equal(plan.labels[0].l2, 'Dock → Laptop');
@@ -377,4 +377,97 @@ test('CC-R122 wrap ranges', () => {
   assert.equal(c.rangeError('w', 61, c.WRAP_RANGES), "Label width can't be 61. Enter 12 to 60 mm.");
   assert.equal(c.rangeError('d', 15, c.WRAP_RANGES), '');
   assert.ok(c.isWrapDefault(wrapIn())); assert.ok(!c.isWrapDefault(wrapIn({ w: 30 })));
+});
+
+// ---------- per-label wrap sizes (CC-R140 to CC-R151) ----------
+const lab = (l1, d, w, qty = 2) => ({ l1, l2: '', typeId: 'other', qty, ...(d != null ? { d } : {}), ...(w != null ? { w } : {}) });
+const mixedList = () => [lab('USB · DOCK', 4), lab('USB · DECK', 4), lab('ETH · DESK'), lab('ETH · TV'), lab('ETH · NAS'), lab('HDMI · TV', 8), lab('PWR · DESK', 9, 30)];
+
+test('CC-A96 the template has Cable ⌀ and Label width after Quantity, with examples', async () => {
+  const b = readFileSync(new URL('../site/cable-ctrl-template.xlsx', import.meta.url));
+  const t = await c.readXlsx(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+  assert.deepEqual(t[0], ['Line 1', 'Line 2', 'Type', 'Colour', 'Quantity', 'Cable ⌀', 'Label width']);
+  const r = c.readTable(t);
+  assert.deepEqual(r.skipped, []); assert.ok(r.rows.some((x) => x.d != null) && r.rows.some((x) => x.w != null) && r.rows.some((x) => x.d == null));
+});
+
+test('CC-A97 a Cable dia column with 6, 6.5 mm and blank', () => {
+  const r = c.readTable([['line 1', 'Cable dia'], ['A', '6'], ['B', '6.5 mm'], ['C', '']]);
+  assert.deepEqual(r.rows.map((x) => x.d), [6, 6.5, undefined]);
+  const plan = c.planImport({ types: c.startTypes(), labels: [] }, r);
+  assert.deepEqual(plan.labels.map((l) => l.d), [6, 6.5, undefined]); assert.equal(plan.sized, 2);
+  assert.equal(c.sizeOf(c.WRAP_DEFAULTS, plan.labels[2]).d, 6);
+  for (const h of ['Cable ⌀', 'Diameter', 'DIA', 'cable diameter']) assert.equal(c.readTable([['Line 1', h], ['A', '9']]).rows[0].d, 9, h);
+  assert.equal(c.readTable([['Line 1', 'Width'], ['A', '30']]).rows[0].w, 30);
+});
+
+test('CC-A98 a row with Cable ⌀ 20 is skipped and named', () => {
+  const r = c.readTable([['Line 1', 'Cable ⌀', 'Label width'], ['A', '6', ''], ['B', '20', ''], ['C', 'thick', ''], ['D', '', '70']]);
+  assert.deepEqual(r.rows.map((x) => x.l1), ['A']);
+  assert.deepEqual(r.skipped, ['Row 3: Cable ⌀ must be 2 to 15 mm.', 'Row 4: Cable ⌀ must be 2 to 15 mm.', 'Row 5: Label width must be 12 to 60 mm.']);
+});
+
+test('CC-A99 a label at ⌀ 9 is 25 × 31.3 while the list stays 21.8', () => {
+  const g = c.wrapGeom(c.sizeOf(c.WRAP_DEFAULTS, lab('A', 9)));
+  near(g.W, 25); near(g.H, 31.3); near(c.checkWrap(c.WRAP_DEFAULTS).g.H, 21.85, 0.005);
+});
+
+test('CC-A100 a label of its own ⌀ 2 and width 12 can\'t print; clearing its size fixes it', () => {
+  const list = mixedList(); list[6] = lab('PWR · DESK', 2, 12);
+  const r = c.checkWrapList(c.WRAP_DEFAULTS, list);
+  assert.ok(r.listOk); assert.ok(!r.ok); assert.equal(r.rowsBad, 1);
+  assert.equal(r.rows[6].cant[0], 'A 12 mm label leaves 3 mm for text after the colour bar. Raise its width to 15.');
+  assert.match(r.rows[6].notes[0], /Raise its ⌀ to 2\.3/);
+  assert.equal(r.verdict, 'Prints · 1 note'); assert.deepEqual(r.layout.pages, []);
+  delete list[6].d; delete list[6].w;
+  assert.ok(c.checkWrapList(c.WRAP_DEFAULTS, list).ok);
+});
+
+test('CC-A101 mixed sizes fill rows in list order, nothing overlapping, inside the margin', () => {
+  const list = [lab('A', 3, null, 10), lab('B', 9, null, 10)], W = c.WRAP_DEFAULTS, r = c.checkWrapList(W, list);
+  assert.ok(r.mixed); assert.ok(r.ok);
+  const all = r.layout.pages.flat(); assert.equal(all.length, 20);
+  assert.deepEqual(all.map((t) => t.lab.l1), [...Array(10).fill('A'), ...Array(10).fill('B')]);
+  const m = c.margin(W.B);
+  r.layout.pages.forEach((p) => p.forEach((a, i) => {
+    const A = { x0: a.cx - a.g.W / 2, x1: a.cx + a.g.W / 2, y0: a.cy - a.g.H / 2, y1: a.cy + a.g.H / 2 };
+    assert.ok(A.x0 >= m - 1e-9 && A.y0 >= m - 1e-9 && A.x1 <= c.SHEET.W - m + 1e-9 && A.y1 <= c.SHEET.H - m + 1e-9, 'inside the margin');
+    p.slice(i + 1).forEach((b) => {
+      const B = { x0: b.cx - b.g.W / 2, x1: b.cx + b.g.W / 2, y0: b.cy - b.g.H / 2, y1: b.cy + b.g.H / 2 };
+      assert.ok(A.x1 + W.G <= B.x0 + 1e-9 || B.x1 + W.G <= A.x0 + 1e-9 || A.y1 + W.G <= B.y0 + 1e-9 || B.y1 + W.G <= A.y0 + 1e-9, 'G apart');
+    });
+  }));
+  assert.equal(r.sheet.sheets, r.layout.pages.length); assert.equal(r.sheet.open, null);
+  assert.equal(r.sheet.marks[0].before, 'Sheet 1');
+});
+
+test('CC-A102 heat shrink lists ⌀ 9 · 1/2 in and ⌀ 3 · 3/16 in with counts', () => {
+  const hs = c.heatShrinkList(c.WRAP_DEFAULTS, [lab('A', 3, null, 10), lab('B', 9, null, 10)]);
+  assert.deepEqual(hs.map((x) => [x.d, x.tube.name, x.n, x.cut]), [[9, '1/2 in', 10, 31], [3, '3/16 in', 10, 31]]);
+  const w = c.heatShrinkList(c.WRAP_DEFAULTS, [lab('A', 9, 30), lab('B', 9)]);
+  assert.deepEqual(w.map((x) => [x.d, x.w, x.cut]), [[9, 30, 36], [9, 25, 31]]);
+});
+
+test('CC-A103 a label keeps its own ⌀ when the list changes or resets', () => {
+  const l = lab('A', 9);
+  assert.equal(c.sizeOf({ ...c.WRAP_DEFAULTS, d: 4 }, l).d, 9);
+  assert.equal(c.sizeOf(c.WRAP_DEFAULTS, l).d, 9);
+  assert.equal(c.sizeOf({ ...c.WRAP_DEFAULTS, d: 4 }, lab('B')).d, 4);
+});
+
+test('CC-A105 a list with no per-label sizes lays out as x0.0.8', () => {
+  const r = c.checkWrapList(c.WRAP_DEFAULTS, c.exampleLabels());
+  assert.ok(!r.mixed); assert.equal(r.layout.per, 18);
+  assert.deepEqual(r.sheet, c.sheetMarks(c.exampleLabels(), 18));
+  const t30 = c.checkWrapList(c.WRAP_DEFAULTS, [lab('A', null, null, 30)]);
+  assert.deepEqual(t30.layout.pages.map((p) => p.length), [18, 12]);
+  const cap = c.capacity({ L: 25, H: Math.PI * 6 + 3 }, c.WRAP_DEFAULTS), first = t30.layout.pages[0][0];
+  near(first.cx, (90 - (cap.cols * 25 + (cap.cols - 1) * 4)) / 2 + 12.5, 1e-9);
+});
+
+test('CC-R151 a label\'s sizes survive export, and bad ones are dropped', () => {
+  const s = { style: 'wrap', inputs: inputs(), wrap: c.WRAP_DEFAULTS, types: c.startTypes(), labels: [lab('A', 9, 30), lab('B'), { ...lab('C'), d: 99, w: 'x' }] };
+  const back = c.readList(JSON.parse(JSON.stringify(c.writeList(s))));
+  assert.deepEqual(back.labels.map((l) => [l.d, l.w]), [[9, 30], [undefined, undefined], [undefined, undefined]]);
+  assert.ok(!('d' in back.labels[1]));
 });

@@ -22,7 +22,7 @@
   <div class="brand">
     <h1>Cable Ctrl</h1>
     <span class="by">Cable flag and wrap labels for the <a href="https://www.liene-life.com/products/pixcut-s1-photo-sticker-printer-and-cutter">Liene PixCut S1</a></span>
-    <span class="by mono">· x0.0.8</span>
+    <span class="by mono">· x0.0.9</span>
   </div>
   <div class="leds" aria-live="polite">
     <span class="led" id="ledDesign"><i></i>Design</span>
@@ -90,7 +90,7 @@
     <div id="panel" hidden></div>
     <div class="split r">
       <div style="min-width:0">
-        <div class="cols"><span class="micro">Type</span><span class="micro">Line 1</span><span class="micro">Line 2</span><span class="micro">Qty</span><span></span></div>
+        <div class="cols"><span class="micro">Type</span><span class="micro">Line 1</span><span class="micro">Line 2</span><span class="micro">Qty</span><span class="micro only-wrap">⌀</span><span class="micro only-wrap">Width</span><span></span></div>
         <div id="labels"></div>
         <p class="small mono" id="fill" style="margin:8px 8px 0"></p>
         <div class="tools" style="padding:8px 8px 0"><span class="small">Insert</span><button class="key sq" type="button" data-sym=" · " aria-label="Insert a dot">·</button><button class="key sq" type="button" data-sym=" → " aria-label="Insert a right arrow">→</button><button class="key sq" type="button" data-sym=" ↔ " aria-label="Insert a two-way arrow">↔</button><span class="small" style="font-variant-ligatures:none">or type <span class="mono">*</span> or <span class="mono" style="font-variant-ligatures:none;font-feature-settings:'calt' 0">-&gt;</span></span></div>
@@ -131,10 +131,11 @@
         </ul>
         <div class="stack only-wrap" style="gap:8px">
           <span class="micro">Heat shrink</span>
-          <div class="setv two">
+          <div class="setv two" id="shrinkOne">
             <div><span class="small">Tube</span><b id="tubeOut"></b></div>
             <div><span class="small">Cut to</span><b id="cutOut"></b></div>
           </div>
+          <div class="hst" id="shrinkTable" role="table" aria-label="Heat shrink for each cable size" hidden></div>
           <p class="small note" id="shrinkNote" style="margin:0"></p>
         </div>
         <button class="key go" type="button" id="save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4.500 15v3.500a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V15"/></svg><span id="saveText">Save sheets</span></button>

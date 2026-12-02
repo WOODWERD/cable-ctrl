@@ -139,6 +139,19 @@ test('CC-A94: one device switches to Wrap, the other changes Label width; both e
   c.resolveListConflict(m2.list, m2.conflicts[0], 'remote'); assert.equal(m2.list.wrap.w, 30);
 });
 
+test('CC-A104: one device sets a label ⌀, the other changes its Line 2; both end up with both', () => {
+  const base = device(), l = clone(base), r = clone(base);
+  l.labels[0].d = 9; r.labels[0].l2 = 'Dock → Monitor';
+  const m = c.mergeLists(base, l, r);
+  assert.equal(m.conflicts.length, 0);
+  assert.deepEqual([m.list.labels[0].d, m.list.labels[0].l2], [9, 'Dock → Monitor']);
+  const l2 = clone(base), r2 = clone(base); l2.labels[0].d = 9; r2.labels[0].d = 8;
+  const m2 = c.mergeLists(base, l2, r2);
+  assert.equal(m2.conflicts[0].label.endsWith('· Cable ⌀'), true);
+  const cleared = clone(m.list); delete cleared.labels[0].d;
+  assert.equal(c.mergeLists(m.list, cleared, m.list).list.labels[0].d, undefined);
+});
+
 test('CC-R139: a style changed on both sides asks which to keep', () => {
   const base = device(), l = clone(base), r = clone(base);
   base.style = 'wrap'; l.style = 'flag'; r.style = 'flag';
