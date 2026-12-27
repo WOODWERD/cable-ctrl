@@ -7,48 +7,31 @@
   <span class="kitactions"><a class="ghlink" href="https://github.com/WOODWERD" aria-label="WOODWERD on GitHub" title="WOODWERD on GitHub"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a>
 <details class="alltools" id="toolkit">
     <summary>All WOODWERD tools</summary>
-    <div class="toolmenu">
-      <h2>Build <em>— the hardware</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/cyd-case/">Ctrl Case</a></b><p>Printed housings and parts lists for the 2.8" board.</p></li>
-      </ul>
-      <h2>Load <em>— the bench</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/esp-ctrl/">ESP Ctrl</a></b><p>Flash firmware and watch the serial log, in the browser.</p></li>
-      </ul>
-      <h2>Run <em>— what the board becomes</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/cyd-flow-ctrl/">Flow Ctrl</a></b><p>Dictation remote for Wispr Flow.</p></li>
-        <li><b><a href="https://woodwerd.github.io/cyd-media-ctrl/">Media Ctrl</a></b><p>Media remote for iPad, iPhone, Mac and Windows.</p></li>
-        <li><b><a href="https://woodwerd.github.io/cyd-claude-ctrl/">Claude Ctrl</a></b><p>Push-to-talk remote for Claude's voice input.</p></li>
-      </ul>
-      <h2>Desk <em>— no board needed</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/corsair-ctrl/">Corsair Ctrl</a></b><p>Touch panel for the Corsair XENEON EDGE, beside a Mac.</p></li>
-      </ul>
-      <h2>Phone <em>— no board needed</em></h2>
-      <ul>
-        <li class="soon"><b>CtrlClock</b> <span class="tag">In progress</span><p>Nightstand clock for iPhone.</p></li>
-      </ul>
-      <h2>Print <em>— no board needed</em></h2>
-      <ul>
-        <li class="here" aria-current="page"><b>Cable Ctrl</b> <span class="tag">You are here</span><p>Fold-over cable flags for the Liene PixCut S1.</p></li>
-        <li><b><a href="https://woodwerd.github.io/file-ctrl/">File Ctrl</a></b><p>Drawer labels for file cabinets.</p></li>
-        <li><b><a href="https://woodwerd.github.io/box-ctrl/">Box Ctrl</a></b><p>Labels for tool boxes, sized to the box you own.</p></li>
-        <li><b><a href="https://woodwerd.github.io/bin-ctrl/">Bin Ctrl</a></b><p>Labels for small hardware bins.</p></li>
-      </ul>
-      <h2>Track <em>— no board needed</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/tool-ctrl/">Tool Ctrl</a></b><p>Every tool box you own, and what's in it.</p></li>
-        <li><b><a href="https://woodwerd.github.io/stack-ctrl/">Stack Ctrl</a></b><p>Your Systainers, stacked to scale.</p></li>
-        <li><b><a href="https://woodwerd.github.io/photo-ctrl/">Photo Ctrl</a></b><p>Photos of your tool boxes, read by your own Claude.</p></li>
-        <li><b><a href="https://woodwerd.github.io/filament-ctrl/">Filament Ctrl</a></b><p>Filament on hand, and what's in the printer.</p></li>
-        <li><b><a href="https://woodwerd.github.io/next-ctrl/">Next Ctrl</a></b><p>What to work on next, today and tomorrow.</p></li>
-      </ul>
-      <h2>Shared <em>— parts the other tools use</em></h2>
-      <ul>
-        <li><b><a href="https://woodwerd.github.io/icon-ctrl/">Icon Ctrl</a></b><p>Icons for tools, drawn to read on a label.</p></li>
-      </ul>
+    <div class="toolmenu jobs">
+      <style>
+.toolmenu.jobs{box-sizing:border-box;position:absolute;z-index:60;top:calc(100% + 8px);right:0;left:auto;width:min(720px,calc(100vw - 42px));max-width:none;max-height:86vh;overflow-y:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:13px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:16px 18px;text-align:left}
+.toolmenu.jobs .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 20px}
+.toolmenu.jobs h2{margin:0 0 4px;padding:0 0 5px;font-size:14px;line-height:1.4;font-weight:600;letter-spacing:0;text-transform:none;color:var(--accent-text);border-bottom:1px solid var(--accent)}
+.toolmenu.jobs .groups ul{list-style:none;margin:0;padding:0;gap:0}
+.toolmenu.jobs .groups ul li{margin:0;padding:0}
+.toolmenu.jobs .groups ul li.here{padding:6px 0}
+.toolmenu.jobs a{display:block;padding:6px 0;border:0;text-decoration:none;font-size:14px;line-height:1.35;font-weight:600}
+.toolmenu.jobs a:hover b{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
+.toolmenu.jobs b{font-size:14px;font-weight:600}
+.toolmenu.jobs .here b::before{content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:50%;background:var(--accent);vertical-align:.12em}
+.toolmenu.jobs small{display:block;font-size:13px;font-weight:400;color:var(--soft,var(--ink-soft))}
+.toolmenu.jobs .every{display:block;margin-top:14px;padding:10px 0 2px;border-top:1px solid var(--line)}
+@media (max-width:767px){details:has(>.toolmenu.jobs){position:static}.toolmenu.jobs{left:0;right:0;width:auto;max-height:80vh;padding:14px 16px}.toolmenu.jobs .groups{grid-template-columns:minmax(0,1fr);gap:10px}.toolmenu.jobs ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.toolmenu.jobs small{display:none}.toolmenu.jobs .groups ul li.here{padding:0}.toolmenu.jobs a,.toolmenu.jobs .here b{min-height:44px;display:flex;align-items:center}.toolmenu.jobs a{padding:0}}
+</style>
+      <div class="groups">
+        <div><h2>Track it</h2><ul><li><a href="https://woodwerd.github.io/tool-ctrl/"><b>Tool Ctrl</b><small>What&#x27;s in each box</small></a></li><li><a href="https://woodwerd.github.io/photo-ctrl/"><b>Photo Ctrl</b><small>Fill it from photos</small></a></li><li><a href="https://woodwerd.github.io/stack-ctrl/"><b>Stack Ctrl</b><small>Systainers, to scale</small></a></li><li><a href="https://woodwerd.github.io/filament-ctrl/"><b>Filament Ctrl</b><small>Spools on hand</small></a></li></ul></div>
+        <div><h2>Label it</h2><ul><li><a href="https://woodwerd.github.io/box-ctrl/"><b>Box Ctrl</b><small>Tool boxes</small></a></li><li><a href="https://woodwerd.github.io/bin-ctrl/"><b>Bin Ctrl</b><small>Small hardware bins</small></a></li><li><a href="https://woodwerd.github.io/file-ctrl/"><b>File Ctrl</b><small>File drawers</small></a></li><li class="here" aria-current="page"><b>Cable Ctrl</b><small>Cables</small></li><li><a href="https://woodwerd.github.io/icon-ctrl/"><b>Icon Ctrl</b><small>Tool icons</small></a></li></ul></div>
+        <div><h2>Print it</h2><ul><li><a href="https://woodwerd.github.io/trace-ctrl/"><b>Trace Ctrl</b><small>Photo to outline</small></a></li><li><a href="https://woodwerd.github.io/grid-ctrl/"><b>Grid Ctrl</b><small>Outline to bin</small></a></li><li><a href="https://woodwerd.github.io/SupportFree-know/"><b>Support-free library</b><small>Prints without supports</small></a></li></ul></div>
+        <div><h2>Review it</h2><ul><li><a href="https://woodwerd.github.io/REDLINE/loop/"><b>WOODWERD Loop</b><small>Review with Claude</small></a></li><li><a href="https://woodwerd.github.io/REDLINE/"><b>Redline Ctrl</b><small>Mark up a PDF</small></a></li></ul></div>
+        <div><h2>Control it</h2><ul><li><a href="https://woodwerd.github.io/cyd-case/"><b>Ctrl Case</b><small>The printed case</small></a></li><li><a href="https://woodwerd.github.io/esp-ctrl/"><b>ESP Ctrl</b><small>Loads the screen</small></a></li><li><a href="https://woodwerd.github.io/cyd-flow-ctrl/"><b>Flow Ctrl</b><small>Dictation button</small></a></li><li><a href="https://woodwerd.github.io/cyd-media-ctrl/"><b>Media Ctrl</b><small>Media remote</small></a></li><li><a href="https://woodwerd.github.io/cyd-claude-ctrl/"><b>Claude Ctrl</b><small>Talk to Claude</small></a></li><li><a href="https://woodwerd.github.io/corsair-ctrl/"><b>Corsair Ctrl</b><small>Mac touch panel</small></a></li></ul></div>
+        <div><h2>Plan it</h2><ul><li><a href="https://woodwerd.github.io/next-ctrl/"><b>Next Ctrl</b><small>Today and tomorrow</small></a></li></ul></div>
+      </div>
+      <a class="every" href="https://woodwerd.github.io/">See what each one does</a>
     </div>
   </details></span>
 </nav>
@@ -62,7 +45,7 @@
     <a href="https://woodwerd.com" aria-label="WOODWERD Design"><!--MARK--></a>
     <span class="tagline">Think · Design · Style</span><a class="ghlink" href="https://github.com/WOODWERD" aria-label="WOODWERD on GitHub" title="WOODWERD on GitHub"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg><span>GitHub</span></a>
   </div>
-  <p><b>Cable Ctrl x0.0.9</b> · <a href="guide.html">User guide</a> · <a href="https://github.com/WOODWERD/cable-ctrl">Source and issues on GitHub</a> · MIT licence · by WOODWERD LLC</p>
+  <p><b>Cable Ctrl x0.0.10</b> · <a href="guide.html">User guide</a> · <a href="https://github.com/WOODWERD/cable-ctrl">Source and issues on GitHub</a> · MIT licence · by WOODWERD LLC</p>
   <p>Runs entirely in your browser. It makes no network requests unless you connect your own private GitHub repo, and then only to that repo.</p>
   <p>An independent project, not affiliated with or endorsed by Liene. Liene and PixCut are trademarks of their owners.</p>
 </footer>
