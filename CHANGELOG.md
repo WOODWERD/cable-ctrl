@@ -2,6 +2,10 @@
 
 Newest first. Versions are public betas until A1.0.0.
 
+## x0.0.13 — 2026-12-28
+
+- The page's title says what the tool is for, so searches can find it.
+
 ## x0.0.12 — 2026-12-27
 
 - The All WOODWERD tools menu lists Know Tools, guides to using hand tools correctly.
