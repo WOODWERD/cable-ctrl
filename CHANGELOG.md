@@ -2,6 +2,10 @@
 
 Newest first. Versions are public betas until A1.0.0.
 
+## x0.0.11 — 2026-12-27
+
+- The All WOODWERD tools menu lists Tool Profiles, the shared library of tool profiles.
+
 ## x0.0.10 — 2026-12-27
 
 - The All WOODWERD tools menu now sorts the tools by what you want to do: track, label, print, review, control or plan. It's in larger type, and it adds Trace Ctrl, Grid Ctrl, WOODWERD Loop, Redline Ctrl and the Support-free library.
