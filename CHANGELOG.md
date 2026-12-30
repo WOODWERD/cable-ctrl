@@ -2,6 +2,10 @@
 
 Newest first. Versions are public betas until A1.0.0.
 
+## x0.0.14 — 2026-12-29
+
+- Know Tools moved to Know it, a new group in the All WOODWERD tools menu.
+
 ## x0.0.13 — 2026-12-28
 
 - The page's title says what the tool is for, so searches can find it.
